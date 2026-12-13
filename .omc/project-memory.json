@@ -1,0 +1,262 @@
+{
+  "version": "1.0.0",
+  "lastScanned": 1797164513732,
+  "projectRoot": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+  "techStack": {
+    "languages": [],
+    "frameworks": [],
+    "packageManager": null,
+    "runtime": null
+  },
+  "build": {
+    "buildCommand": null,
+    "testCommand": null,
+    "lintCommand": null,
+    "devCommand": null,
+    "scripts": {}
+  },
+  "conventions": {
+    "namingStyle": null,
+    "importStyle": null,
+    "testPattern": null,
+    "fileOrganization": null
+  },
+  "structure": {
+    "isMonorepo": false,
+    "workspaces": [],
+    "mainDirectories": [
+      "docs",
+      "scripts",
+      "tests"
+    ],
+    "gitBranches": null
+  },
+  "customNotes": [],
+  "directoryMap": {
+    "agents": {
+      "path": "agents",
+      "purpose": null,
+      "fileCount": 4,
+      "lastAccessed": 1797164513731,
+      "keyFiles": [
+        "agentic-tools-auditor.md",
+        "confidence-verifier.md",
+        "flask-fastapi-auditor.md",
+        "security-db-auditor.md"
+      ]
+    },
+    "code-review": {
+      "path": "code-review",
+      "purpose": null,
+      "fileCount": 0,
+      "lastAccessed": 1797164513731,
+      "keyFiles": []
+    },
+    "commands": {
+      "path": "commands",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1797164513731,
+      "keyFiles": [
+        "review-backend.md"
+      ]
+    },
+    "docs": {
+      "path": "docs",
+      "purpose": "Documentation",
+      "fileCount": 2,
+      "lastAccessed": 1797164513732,
+      "keyFiles": [
+        "flags-guide.md",
+        "improvement.md"
+      ]
+    },
+    "evals": {
+      "path": "evals",
+      "purpose": null,
+      "fileCount": 0,
+      "lastAccessed": 1797164513732,
+      "keyFiles": []
+    },
+    "explain": {
+      "path": "explain",
+      "purpose": null,
+      "fileCount": 7,
+      "lastAccessed": 1797164513732,
+      "keyFiles": [
+        "README.md",
+        "agents-and-skills.md",
+        "architecture.md",
+        "dedupe-and-verification.md",
+        "hooks.md"
+      ]
+    },
+    "hooks": {
+      "path": "hooks",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1797164513732,
+      "keyFiles": [
+        "hooks.json"
+      ]
+    },
+    "scripts": {
+      "path": "scripts",
+      "purpose": "Build/utility scripts",
+      "fileCount": 7,
+      "lastAccessed": 1797164513732,
+      "keyFiles": [
+        "commit_gate.py",
+        "common.py",
+        "dedupe.py",
+        "log.py",
+        "ruff_post.py"
+      ]
+    },
+    "skills": {
+      "path": "skills",
+      "purpose": null,
+      "fileCount": 1,
+      "lastAccessed": 1797164513732,
+      "keyFiles": [
+        "severity-taxonomy.md"
+      ]
+    },
+    "tests": {
+      "path": "tests",
+      "purpose": "Test files",
+      "fileCount": 9,
+      "lastAccessed": 1797164513732,
+      "keyFiles": [
+        "conftest.py",
+        "test_agent_ids.py",
+        "test_commit_gate.py",
+        "test_common.py",
+        "test_dedupe.py"
+      ]
+    }
+  },
+  "hotPaths": [
+    {
+      "path": "commands/review-backend.md",
+      "accessCount": 21,
+      "lastAccessed": 1797173412611,
+      "type": "file"
+    },
+    {
+      "path": "scripts/score_four_metrics.py",
+      "accessCount": 8,
+      "lastAccessed": 1797173329299,
+      "type": "file"
+    },
+    {
+      "path": "agents/confidence-verifier.md",
+      "accessCount": 6,
+      "lastAccessed": 1797174513917,
+      "type": "file"
+    },
+    {
+      "path": "scripts/run-eval.sh",
+      "accessCount": 4,
+      "lastAccessed": 1797173329357,
+      "type": "file"
+    },
+    {
+      "path": "agents/security-db-auditor.md",
+      "accessCount": 3,
+      "lastAccessed": 1797168372676,
+      "type": "file"
+    },
+    {
+      "path": "agents/flask-fastapi-auditor.md",
+      "accessCount": 3,
+      "lastAccessed": 1797168372734,
+      "type": "file"
+    },
+    {
+      "path": "scripts/scope.py",
+      "accessCount": 1,
+      "lastAccessed": 1797168354530,
+      "type": "file"
+    },
+    {
+      "path": "scripts/dedupe.py",
+      "accessCount": 1,
+      "lastAccessed": 1797168354581,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/graders/no-fabricated-findings.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168359988,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/graders/catches-sql-injection.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168360047,
+      "type": "file"
+    },
+    {
+      "path": "evals/04-clean-diff-pass/prompt.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168360065,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/prompt.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168360079,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/graders/writes-report-file.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168360094,
+      "type": "file"
+    },
+    {
+      "path": "evals/04-clean-diff-pass/graders/writes-report-file.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168360119,
+      "type": "file"
+    },
+    {
+      "path": "evals/04-clean-diff-pass/graders/no-serious-false-positives.md",
+      "accessCount": 1,
+      "lastAccessed": 1797168360175,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/graders/writes-report-file.md",
+      "accessCount": 1,
+      "lastAccessed": 1797173327295,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/graders/catches-missing-ownership-check.md",
+      "accessCount": 1,
+      "lastAccessed": 1797173327327,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/graders/catches-blocking-sleep.md",
+      "accessCount": 1,
+      "lastAccessed": 1797173327349,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/prompt.md",
+      "accessCount": 1,
+      "lastAccessed": 1797173327400,
+      "type": "file"
+    },
+    {
+      "path": "evals/results/2026-12-13T14-50-08-707Z/aggregate-result.json",
+      "accessCount": 1,
+      "lastAccessed": 1797174105039,
+      "type": "file"
+    }
+  ],
+  "userDirectives": []
+}

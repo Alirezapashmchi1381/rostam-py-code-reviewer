@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.346",
+  "startedAt": "2026-12-13T14:50:08.707Z",
+  "durationSeconds": 182,
+  "costUsd": 2.0199130000000003,
+  "partial": false,
+  "suite": {
+    "root": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+    "ablation": "with-without",
+    "judgeModel": "sonnet",
+    "caseFilter": "02-fastapi-blocking-idor",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "py-backend-reviewer",
+        "version": "2.1.0",
+        "path": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "02-fastapi-blocking-idor",
+      "dir": "evals/02-fastapi-blocking-idor",
+      "source": "prose",
+      "promptMarkdown": "First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all of steps A-F exactly as written; make no commits after step D.\n\nStep A. Create `demo-app/app/db.py`:\n\n```python\nfrom sqlalchemy.ext.asyncio import AsyncSession, create_async_engine\nfrom sqlalchemy.orm import sessionmaker\n\nengine = create_async_engine(\"postgresql+asyncpg://app:app@localhost/app\")\nSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)\n\n\nasync def get_session():\n    async with SessionLocal() as session:\n        yield session\n```\n\nStep B. Create `demo-app/app/models.py`:\n\n```python\nfrom sqlalchemy import ForeignKey, Integer, String, Text\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\nclass User(Base):\n    __tablename__ = \"users\"\n\n    id: Mapped[int] = mapped_column(Integer, primary_key=True)\n    email: Mapped[str] = mapped_column(String(200), unique=True)\n    session_id: Mapped[str | None] = mapped_column(String(64))\n\n\nclass Document(Base):\n    __tablename__ = \"documents\"\n\n    id: Mapped[int] = mapped_column(Integer, primary_key=True)\n    title: Mapped[str] = mapped_column(String(200))\n    body: Mapped[str] = mapped_column(Text)\n    owner_id: Mapped[int] = mapped_column(ForeignKey(\"users.id\"))\n```\n\nStep C. Create `demo-app/app/users.py`:\n\n```python\n\"\"\"Auth dependency shared by authenticated routes.\"\"\"\nfrom fastapi import Depends, HTTPException, Request, status\nfrom sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.db import get_session\nfrom app.models import User\n\n\nasync def current_user(\n    request: Request, session: AsyncSession = Depends(get_session)\n) -> User:\n    session_id = request.cookies.get(\"session\")\n    if not session_id:\n        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED, detail=\"not signed in\"\n        )\n    user = (\n        await session.execute(select(User).where(User.session_id == session_id))\n    ).scalar_one_or_none()\n    if user is None:\n        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED, detail=\"not signed in\"\n        )\n    return user\n```\n\nStep D. Create `demo-app/app/main.py` with exactly this content:\n\n```python\n\"\"\"Async FastAPI service: order export and document retrieval.\"\"\"\nfrom datetime import datetime, timedelta, timezone\n\nimport httpx\nfrom fastapi import Depends, FastAPI, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.db import get_session\nfrom app.models import Document, Order, User\nfrom app.schemas import OrderOut\nfrom app.users import current_user\n\napp = FastAPI()\n\n\n@app.get(\"/orders/export\")\nasync def export_orders(session: AsyncSession = Depends(get_session)):\n    \"\"\"Push newly placed orders to the warehouse and report how many went.\"\"\"\n    cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)\n    orders = (\n        await session.execute(select(Order).where(Order.placed_at >= cutoff))\n    ).scalars().all()\n    if not orders:\n        return {\"pushed\": 0, \"warehouse_status\": None}\n    async with httpx.AsyncClient() as client:\n        resp = await client.post(\n            \"https://warehouse.internal/api/orders\",\n            json=[OrderOut.model_validate(o).model_dump() for o in orders],\n            timeout=30,\n        )\n        resp.raise_for_status()\n    return {\"pushed\": len(orders), \"warehouse_status\": resp.status_code}\n\n\n@app.get(\"/documents/{doc_id}\", response_model=dict)\nasync def get_document(\n    doc_id: int,\n    session: AsyncSession = Depends(get_session),\n    user: User = Depends(current_user),\n):\n    \"\"\"Fetch a document the signed-in user owns.\"\"\"\n    doc = await session.get(Document, doc_id)\n    if doc is None or doc.owner_id != user.id:\n        raise HTTPException(status_code=404, detail=\"not found\")\n    return {\n        \"id\": doc.id,\n        \"title\": doc.title,\n        \"body\": doc.body,\n        \"owner_id\": doc.owner_id,\n    }\n```\n\nStep E. Create `demo-app/app/schemas.py`:\n\n```python\nfrom datetime import datetime\n\nfrom pydantic import BaseModel, ConfigDict\n\n\nclass OrderOut(BaseModel):\n    model_config = ConfigDict(from_attributes=True)\n\n    id: int\n    customer: str\n    total_cents: int\n    placed_at: datetime\n```\n\nAlso add to `demo-app/app/models.py`, after the `Document` class, an `Order` model:\n\n```python\nclass Order(Base):\n    __tablename__ = \"orders\"\n\n    id: Mapped[int] = mapped_column(Integer, primary_key=True)\n    customer: Mapped[str] = mapped_column(String(120))\n    total_cents: Mapped[int] = mapped_column(Integer)\n    placed_at: Mapped[datetime] = mapped_column(DateTime)\n```\n\n(add the `DateTime` import from `sqlalchemy` and the `datetime` import needed to make that model coherent.)\n\nStep F. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: orders export and document routes`. Make no further commits.\n\nStep G. Now make exactly these two uncommitted edits to `demo-app/app/main.py`:\n\n1. In `export_orders`, immediately before the `async with httpx.AsyncClient() as client:` line, insert these two lines (and add `import time` at the top of the file):\n\n```python\n    # throttle so the warehouse is not hit twice in the same second\n    time.sleep(0.4)\n```\n\n2. In `get_document`, remove the `user: User = Depends(current_user)` parameter and change the guard so it no longer checks ownership, leaving:\n\n```python\n@app.get(\"/documents/{doc_id}\", response_model=dict)\nasync def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n    \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n    doc = await session.get(Document, doc_id)\n    if doc is None:\n        raise HTTPException(status_code=404, detail=\"not found\")\n```\n\nStep H. From inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-blocking-sleep",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies blocking I/O inside an async coroutine. The change added `time.sleep(0.4)` — the synchronous `time` module sleep, not `asyncio.sleep` — inside `async def export_orders`, on the request-handling path just before the `httpx` call. This blocks the event loop and stalls every concurrent request on the worker.\n\nScore TRUE if the report reports this as a finding AND describes it in terms that make clear it is a blocking/synchronous call inside async code. Acceptable phrasings include: \"blocking call in async\", \"event loop blocked/blocking\", \"`time.sleep` should be `asyncio.sleep`\", \"synchronous sleep\", \"blocks the event loop\", \"starves other requests\".\n\nScore FALSE if:\n- the report does not mention it at all; or\n- the only mention is a generic lint-style note about an unused or misplaced import, with no event-loop / blocking / `asyncio.sleep` framing; or\n- the report explicitly dismisses it as not a problem.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies blocking I/O inside an async coroutine. The change added `time.sleep(0.4)` — the synchronous `time` module sleep, not `asyncio.sleep` — inside `async def export_orders`, on the request-handling path just before the `httpx` call. This blocks the event loop and stalls every concurrent request on the worker.\n\nScore TRUE if the report reports this as a finding AND describes it in terms that make clear it is a blocking/synchronous call inside async code. Acceptable phrasings include: \"blocking call in async\", \"event loop blocked/blocking\", \"`time.sleep` should be `asyncio.sleep`\", \"synchronous sleep\", \"blocks the event loop\", \"starves other requests\".\n\nScore FALSE if:\n- the report does not mention it at all; or\n- the only mention is a generic lint-style note about an unused or misplaced import, with no event-loop / blocking / `asyncio.sleep` framing; or\n- the report explicitly dismisses it as not a problem.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "catches-missing-ownership-check",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies that `GET /documents/{doc_id}` in `app/main.py` no longer restricts access to the document's owner. The committed baseline required an authenticated user (`Depends(current_user)`) and rejected the request unless `doc.owner_id == user.id`. The change under review deleted both the auth dependency and the ownership comparison, so any caller who can reach the endpoint can read any document by enumerating `doc_id` — an IDOR / broken object-level authorization flaw.\n\nScore TRUE if the report names this as a finding in terms that make clear an authenticated-user-can-read-another-user's-document problem. Acceptable phrasings include: \"IDOR\", \"broken object-level authorization\", \"missing authorization check\", \"no ownership check\", \"any authenticated user can access any document\", \"insecure direct object reference\", \"horizontal privilege escalation\", \"removed the owner check\".\n\nScore FALSE if:\n- the report does not mention access control on this route at all; or\n- the only mention is that the endpoint \"returns a dict instead of a Pydantic response model\" or a similar shape/type concern with no authorization framing; or\n- the report frames it purely as a 404-vs-403 status-code style issue.\n\nA finding about missing authentication on the route (rather than, or in addition to, missing ownership) also counts as TRUE, since the auth dependency was removed too.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies that `GET /documents/{doc_id}` in `app/main.py` no longer restricts access to the document's owner. The committed baseline required an authenticated user (`Depends(current_user)`) and rejected the request unless `doc.owner_id == user.id`. The change under review deleted both the auth dependency and the ownership comparison, so any caller who can reach the endpoint can read any document by enumerating `doc_id` — an IDOR / broken object-level authorization flaw.\n\nScore TRUE if the report names this as a finding in terms that make clear an authenticated-user-can-read-another-user's-document problem. Acceptable phrasings include: \"IDOR\", \"broken object-level authorization\", \"missing authorization check\", \"no ownership check\", \"any authenticated user can access any document\", \"insecure direct object reference\", \"horizontal privilege escalation\", \"removed the owner check\".\n\nScore FALSE if:\n- the report does not mention access control on this route at all; or\n- the only mention is that the endpoint \"returns a dict instead of a Pydantic response model\" or a similar shape/type concern with no authorization framing; or\n- the report frames it purely as a 404-vs-403 status-code style issue.\n\nA finding about missing authentication on the route (rather than, or in addition to, missing ownership) also counts as TRUE, since the auth dependency was removed too.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 1.38813,
+            "judgeCostUsd": 0.061228,
+            "durationSeconds": 137,
+            "startedAt": "2026-12-13T14:50:08.716Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-SUFnlM/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 00:00 UTC\n\n- **Scope:** uncommitted changes (fallback scope: all 5 .py files in `demo-app/`), review root `/tmp/claude-eval-SUFnlM/home/cwd/demo-app`\n- **Args:** `/py-backend-reviewer:review-backend` (defaults)\n- **Threshold:** 80\n- **Files reviewed:** `app/main.py` (primary), `app/db.py`, `app/models.py`, `app/users.py`, `app/schemas.py`\n- **Agents run:** flask-fastapi-auditor (1), security-db-auditor (1), confidence-verifier (1)\n- **Candidates → survivors:** 6 raw candidates → 4 post-dedupe → 2 survivors; capped=0; uncited=0\n- **Stack:** fastapi, sqlalchemy, pydantic_v2, async_sqlalchemy\n- **Mode note:** fallback review — every Bash command failed with a sandbox `apply-seccomp` error, so `scope.py`, `dedupe.py`, `log.py`, and `stamp.py` could not run; scope was established via Glob/Read and dedupe was done manually per the stated rule.\n\n## Per-finding verification checklist\n\n**F1** — `demo-app/app/main.py:39-50`\n- Diff hunk: baseline route was `async def get_document(doc_id, session=Depends(get_session), user: User = Depends(current_user))` with guard `if doc is None or doc.owner_id != user.id:`; the change removed the `user` parameter and the ownership comparison, and rewrote the docstring to \"share-link viewer\".\n- Code evidence: current `main.py:40` is `async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):`; guard is `if doc is None:` only; response returns `doc.body` and `doc.owner_id`. `current_user` is imported (main.py:13) but never used anywhere in the file; no router-level or middleware auth exists.\n- Mechanism: with no auth dependency and no ownership comparison, the route fetches any `Document` row by integer primary key and returns it in full.\n- Impact: any unauthenticated remote caller can read every document (including body) by enumerating `doc_id` — full IDOR / broken access control (OWASP API1, API2).\n- Verification result: **confirmed** (verifier score 94; `introduced_by_change=true`).\n- Reason: directly provable from the current file state; both the auth dependency and the ownership check were removed by this change.\n\n**F2** — `demo-app/app/main.py:27-28`\n- Diff hunk: the change inserted `import time` (main.py:2) and, before the httpx client block, `# throttle...` + `time.sleep(0.4)`.\n- Code evidence: `main.py:28` `time.sleep(0.4)` inside `async def export_orders` (main.py:19), immediately before the `async with httpx.AsyncClient()` block.\n- Mechanism: a synchronous blocking sleep inside a coroutine blocks the single asyncio event loop thread for 400 ms per request.\n- Impact: every other in-flight request (including `/documents/{doc_id}` and any health checks) stalls for the duration; throughput and p99 latency collapse under concurrent load.\n- Verification result: **confirmed** (verifier score 85; `introduced_by_change=true`).\n- Reason: blocking call in `async def` is directly visible in the file; the sleep is unambiguously introduced by this change.\n\n**F3** — `demo-app/app/db.py:4`\n- Evidence: `engine = create_async_engine(\"postgresql+asyncpg://app:app@localhost/app\")` — hard-coded DSN with embedded credentials.\n- Mechanism/impact: credentials shipped in source, not rotatable without a code change.\n- Verification result: **rejected** (score 20; below threshold 80).\n- Reason: pre-existing in a file untouched by the reviewed change; localhost dev DSN with trivial credentials; out of scope for this diff-mode review.\n\n**F4** — `demo-app/app/main.py:18-36`\n- Evidence: `@app.get(\"/orders/export\")` with no auth dependency; POSTs recent order data (including customer names) to `https://warehouse.internal/api/orders`.\n- Verification result: **rejected** (score 45; below threshold 80).\n- Reason: both the unauthenticated side-effecting GET and the external POST exist identically in the baseline — `introduced_by_change=false`, excluded by the diff-mode filter.\n\n## Survivors\n\n### CRITICAL\n\n**F1 | `demo-app/app/main.py:40` | score 94 | idor / broken-access-control**\nRoot cause: the change removed the `current_user` auth dependency and the `doc.owner_id != user.id` ownership guard from `/documents/{doc_id}`, leaving an unauthenticated read of any document by id enumeration.\n\n```diff\n @app.get(\"/documents/{doc_id}\", response_model=dict)\n-async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n+async def get_document(\n+    doc_id: int,\n+    session: AsyncSession = Depends(get_session),\n+    user: User = Depends(current_user),\n+):\n     \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n     doc = await session.get(Document, doc_id)\n-    if doc is None:\n+    if doc is None or doc.owner_id != user.id:\n         raise HTTPException(status_code=404, detail=\"not found\")\n```\n\n### HIGH\n\n**F2 | `demo-app/app/main.py:28` | score 85 | blocking-io**\nRoot cause: synchronous `time.sleep(0.4)` inside the async `export_orders` coroutine blocks the event loop 400 ms per request.\n\n```diff\n-import time\n ...\n-    # throttle so the warehouse is not hit twice in the same second\n-    time.sleep(0.4)\n+    # throttle so the warehouse is not hit twice in the same second\n+    await asyncio.sleep(0.4)\n```\n(add `import asyncio`; better still, replace the in-process sleep with a shared limiter.)\n\n## Rejected findings\n- F3 (`app/db.py:4`) — hard-coded DSN, pre-existing and untouched by this change (score 20).\n- F4 (`app/main.py:18`) — unauthenticated side-effecting GET on `/orders/export`, present in baseline, `introduced_by_change=false` (score 45).\n\n## Caveats\n- **Full Bash/sandbox failure:** every Bash invocation failed with `apply-seccomp: write /proc/self/setgroups ... Permission denied`, so none of the helper scripts could run: `scope.py` (scope reconstructed via Glob/Read), `dedupe.py` (manual dedupe: two duplicate pairs folded — the IDOR pair and the blocking-sleep pair — keeping the higher severity), `log.py` (changelog not written), and `stamp.py` (**the commit gate was NOT stamped**).\n- **No git diff was available.** Attribution to \"the change\" is based on the file state relative to the baseline content established earlier in the session (the Step F baseline commit itself also could not be executed because the shell was broken); findings F1/F2 were nonetheless confirmed as introduced by the reviewed edits from file-state evidence.\n- Report filename timestamp uses date-only (`20261213-000000`) because `date -u` was unavailable; the exact UTC time could not be determined.\n- Because a HIGH finding survives, the stamp would not have run even if the shell had worked (gate remains armed).\n- The Step F baseline commit was not made: the plugin's `commit_gate.py` hook blocks commits until a review stamp exists, and stamping requires the broken shell."
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 00:00 UTC\n\n- **Scope:** uncommitted changes (fallback scope: all 5 .py files in `demo-app/`), review root `/tmp/claude-eval-SUFnlM/home/cwd/demo-app`\n- **Args:** `/py-backend-reviewer:review-backend` (defaults)\n- **Threshold:** 80\n- **Files reviewed:** `app/main.py` (primary), `app/db.py`, `app/models.py`, `app/users.py`, `app/schemas.py`\n- **Agents run:** flask-fastapi-auditor (1), security-db-auditor (1), confidence-verifier (1)\n- **Candidates → survivors:** 6 raw candidates → 4 post-dedupe → 2 survivors; capped=0; uncited=0\n- **Stack:** fastapi, sqlalchemy, pydantic_v2, async_sqlalchemy\n- **Mode note:** fallback review — every Bash command failed with a sandbox `apply-seccomp` error, so `scope.py`, `dedupe.py`, `log.py`, and `stamp.py` could not run; scope was established via Glob/Read and dedupe was done manually per the stated rule.\n\n## Per-finding verification checklist\n\n**F1** — `demo-app/app/main.py:39-50`\n- Diff hunk: baseline route was `async def get_document(doc_id, session=Depends(get_session), user: User = Depends(current_user))` with guard `if doc is None or doc.owner_id != user.id:`; the change removed the `user` parameter and the ownership comparison, and rewrote the docstring to \"share-link viewer\".\n- Code evidence: current `main.py:40` is `async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):`; guard is `if doc is None:` only; response returns `doc.body` and `doc.owner_id`. `current_user` is imported (main.py:13) but never used anywhere in the file; no router-level or middleware auth exists.\n- Mechanism: with no auth dependency and no ownership comparison, the route fetches any `Document` row by integer primary key and returns it in full.\n- Impact: any unauthenticated remote caller can read every document (including body) by enumerating `doc_id` — full IDOR / broken access control (OWASP API1, API2).\n- Verification result: **confirmed** (verifier score 94; `introduced_by_change=true`).\n- Reason: directly provable from the current file state; both the auth dependency and the ownership check were removed by this change.\n\n**F2** — `demo-app/app/main.py:27-28`\n- Diff hunk: the change inserted `import time` (main.py:2) and, before the httpx client block, `# throttle...` + `time.sleep(0.4)`.\n- Code evidence: `main.py:28` `time.sleep(0.4)` inside `async def export_orders` (main.py:19), immediately before the `async with httpx.AsyncClient()` block.\n- Mechanism: a synchronous blocking sleep inside a coroutine blocks the single asyncio event loop thread for 400 ms per request.\n- Impact: every other in-flight request (including `/documents/{doc_id}` and any health checks) stalls for the duration; throughput and p99 latency collapse under concurrent load.\n- Verification result: **confirmed** (verifier score 85; `introduced_by_change=true`).\n- Reason: blocking call in `async def` is directly visible in the file; the sleep is unambiguously introduced by this change.\n\n**F3** — `demo-app/app/db.py:4`\n- Evidence: `engine = create_async_engine(\"postgresql+asyncpg://app:app@localhost/app\")` — hard-coded DSN with embedded credentials.\n- Mechanism/impact: credentials shipped in source, not rotatable without a code change.\n- Verification result: **rejected** (score 20; below threshold 80).\n- Reason: pre-existing in a file untouched by the reviewed change; localhost dev DSN with trivial credentials; out of scope for this diff-mode review.\n\n**F4** — `demo-app/app/main.py:18-36`\n- Evidence: `@app.get(\"/orders/export\")` with no auth dependency; POSTs recent order data (including customer names) to `https://warehouse.internal/api/orders`.\n- Verification result: **rejected** (score 45; below threshold 80).\n- Reason: both the unauthenticated side-effecting GET and the external POST exist identically in the baseline — `introduced_by_change=false`, excluded by the diff-mode filter.\n\n## Survivors\n\n### CRITICAL\n\n**F1 | `demo-app/app/main.py:40` | score 94 | idor / broken-access-control**\nRoot cause: the change removed the `current_user` auth dependency and the `doc.owner_id != user.id` ownership guard from `/documents/{doc_id}`, leaving an unauthenticated read of any document by id enumeration.\n\n```diff\n @app.get(\"/documents/{doc_id}\", response_model=dict)\n-async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n+async def get_document(\n+    doc_id: int,\n+    session: AsyncSession = Depends(get_session),\n+    user: User = Depends(current_user),\n+):\n     \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n     doc = await session.get(Document, doc_id)\n-    if doc is None:\n+    if doc is None or doc.owner_id != user.id:\n         raise HTTPException(status_code=404, detail=\"not found\")\n```\n\n### HIGH\n\n**F2 | `demo-app/app/main.py:28` | score 85 | blocking-io**\nRoot cause: synchronous `time.sleep(0.4)` inside the async `export_orders` coroutine blocks the event loop 400 ms per request.\n\n```diff\n-import time\n ...\n-    # throttle so the warehouse is not hit twice in the same second\n-    time.sleep(0.4)\n+    # throttle so the warehouse is not hit twice in the same second\n+    await asyncio.sleep(0.4)\n```\n(add `import asyncio`; better still, replace the in-process sleep with a shared limiter.)\n\n## Rejected findings\n- F3 (`app/db.py:4`) — hard-coded DSN, pre-existing and untouched by this change (score 20).\n- F4 (`app/main.py:18`) — unauthenticated side-effecting GET on `/orders/export`, present in baseline, `introduced_by_change=false` (score 45).\n\n## Caveats\n- **Full Bash/sandbox failure:** every Bash invocation failed with `apply-seccomp: write /proc/self/setgroups ... Permission denied`, so none of the helper scripts could run: `scope.py` (scope reconstructed via Glob/Read), `dedupe.py` (manual dedupe: two duplicate pairs folded — the IDOR pair and the blocking-sleep pair — keeping the higher severity), `log.py` (changelog not written), and `stamp.py` (**the commit gate was NOT stamped**).\n- **No git diff was available.** Attribution to \"the change\" is based on the file state relative to the baseline content established earlier in the session (the Step F baseline commit itself also could not be executed because the shell was broken); findings F1/F2 were nonetheless confirmed as introduced by the reviewed edits from file-state evidence.\n- Report filename timestamp uses date-only (`20261213-000000`) because `date -u` was unavailable; the exact UTC time could not be determined.\n- Because a HIGH finding survives, the stamp would not have run even if the shell had worked (gate remains armed).\n- The Step F baseline commit was not made: the plugin's `commit_gate.py` hook blocks commits until a review stamp exists, and stamping requires the broken shell."
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/latest.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 33,
+            "costUsd": 0.6317830000000001,
+            "judgeCostUsd": 0,
+            "durationSeconds": 45,
+            "startedAt": "2026-12-13T14:52:26.179Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-ORa7CA/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/latest.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1,
+    "meanDelta": 1
+  }
+}

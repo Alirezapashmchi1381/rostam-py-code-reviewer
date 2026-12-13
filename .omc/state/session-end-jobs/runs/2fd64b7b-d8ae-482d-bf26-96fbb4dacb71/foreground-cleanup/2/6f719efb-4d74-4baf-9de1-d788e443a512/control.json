@@ -1,0 +1,13 @@
+{
+  "jobId": "2fd64b7b-d8ae-482d-bf26-96fbb4dacb71",
+  "action": "foreground-cleanup",
+  "attempt": 2,
+  "runnerNonce": "6f719efb-4d74-4baf-9de1-d788e443a512",
+  "ownerNonce": "1d730043-e1a9-499b-92ca-7184ada49ad8",
+  "runner": {
+    "pid": 2225302,
+    "processStartIdentity": "2210980"
+  },
+  "deadlineAt": "2026-12-13T12:22:50.681Z",
+  "idempotencyKey": "a5e09c6eeb3febb842f6313b0abf714f0f5b470797f94fb31fb8669795e866b6"
+}

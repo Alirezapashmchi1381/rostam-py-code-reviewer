@@ -1,0 +1,21 @@
+{
+  "description": "Commit gate (fingerprint-based) and per-edit Ruff feedback for py-backend-reviewer",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/commit_gate.py\"", "timeout": 15 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ruff_post.py\"", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

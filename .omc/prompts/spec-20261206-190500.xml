@@ -1,0 +1,53 @@
+<omc_execution_spec>
+  <meta mode="execute" model="deepseek-v4-flash" max_read_lines="300" />
+  <objective>Make every agent dispatch in commands/review-backend.md use the fully-qualified `subagent_type` (py-backend-reviewer:&lt;name&gt;) instead of bare role names, and add a static guard test, so the parallel auditor fan-out can no longer be sent to invented identifiers like audit-g1-ff / audit-sec / audit-agentic that get rejected as unreachable and silently skip the audit.</objective>
+  <context_targets>
+    <target file="commands/review-backend.md" lines="1-5" reason="Frontmatter: allowed-tools on line 4 lists bare `Task`. Task(...) still aliases Agent post the v2.1.63 rename, so this is an optional nit, NOT a required edit." />
+    <target file="commands/review-backend.md" lines="12-22" reason="Step 1 group-split rule at line 15 ('groups of ~10') plus Step 2 fan-out at lines 18-21 which lists three agents by BARE backticked name. This is the root cause." />
+    <target file="commands/review-backend.md" lines="34-36" reason="Line 36 'Launch one `confidence-verifier` per batch' is a bare-name dispatch for the verifier." />
+    <target file=".claude-plugin/plugin.json" lines="1-6" reason="Line 2 supplies the required `py-backend-reviewer` namespace prefix; the guard test reads this to build the valid id set." />
+    <target file="agents/agentic-tools-auditor.md" lines="1-6" reason="Frontmatter name: agentic-tools-auditor - the guard test parses all agents/*.md name: fields this way." />
+    <target file="agents/flask-fastapi-auditor.md" lines="1-6" reason="Frontmatter name: flask-fastapi-auditor - same." />
+    <target file="agents/security-db-auditor.md" lines="1-6" reason="Frontmatter name: security-db-auditor - same." />
+    <target file="agents/confidence-verifier.md" lines="1-6" reason="Frontmatter name: confidence-verifier - same." />
+    <target file="tests/test_scope.py" lines="1-11" reason="Existing subprocess-CLI test conventions (ROOT/SCOPE module constants) to mirror in the new test file." />
+    <target file="README.md" lines="87-90" reason="Notes and limits bullet at line 90 says reviews are 'split into groups and audited in parallel' without naming the agents." />
+    <target file="README.md" lines="92-96" reason="What-it-does items 2-3 also use bare agent names; must be qualified too or the file contradicts itself." />
+    <target file="explain/pipeline.md" lines="21-31" reason="Step 2 section repeats the same bare-name three-agent list that commands/review-backend.md:17-22 documents." />
+    <target file="explain/pipeline.md" lines="55-60" reason="Line 59 'Launch one `confidence-verifier` per batch' mirrors the bare-name verifier dispatch." />
+    <target file="explain/agents-and-skills.md" lines="3-8" reason="Auditor intro paragraph describes what the orchestrator hands each auditor but never the dispatch type." />
+  </context_targets>
+  <agent_roster>
+    <agent id="oh-my-claudecode:executor" owns="commands/review-backend.md">Qualify every agent dispatch and add the no-invented-names plus non-silent-failure rules.</agent>
+    <agent id="oh-my-claudecode:test-engineer" owns="tests/test_agent_ids.py">Create the static guard test that pins dispatch identifiers to shipped agents.</agent>
+    <agent id="oh-my-claudecode:writer" owns="README.md,explain/pipeline.md,explain/agents-and-skills.md">Align docs to the qualified dispatch form.</agent>
+    <agent id="oh-my-claudecode:verifier" owns="none">Execute verification_gate commands; fail if any exit code != 0.</agent>
+  </agent_roster>
+  <negative_constraints>
+    <rule>Do not read more than 300 lines per file; use the targeted line ranges above or grep.</rule>
+    <rule>Do not edit any file outside owned paths. scripts/**, hooks/**, agents/**, skills/**, docs/**, tests/conftest.py and every other existing test file are READ-ONLY for this task.</rule>
+    <rule>Do not touch permission settings, CLAUDE.md, AGENTS.md, or any .claude/settings file.</rule>
+    <rule>Do not rename any agent file or any frontmatter `name:` field; the four names are the contract.</rule>
+    <rule>Do not change the behavior of any script, hook, threshold, cap, or severity rule. This is a dispatch-identifier correctness fix only.</rule>
+    <rule>The ONLY four valid subagent_type values are: py-backend-reviewer:agentic-tools-auditor, py-backend-reviewer:flask-fastapi-auditor, py-backend-reviewer:security-db-auditor, py-backend-reviewer:confidence-verifier. Never introduce another identifier.</rule>
+    <rule>Verification gate must be the literal `python3 -m pytest -q ...` form. Do NOT use `python3 -I -m pytest`: pytest is installed in user site-packages only, so `-I` fails with "No module named pytest" even though tests/conftest.py's docstring suggests isolated mode.</rule>
+    <rule>The new guard test must scope its dispatch scan to commands/review-backend.md ONLY. Do not have it read README.md or explain/** so it cannot fail on the writer's timeline.</rule>
+    <rule>Do not dump full files into prompts or reports; cite file:line.</rule>
+  </negative_constraints>
+  <execution_steps>
+    <step n="1" agent="oh-my-claudecode:executor">In commands/review-backend.md lines 17-22, rewrite the Step 2 bullets so each names its dispatch explicitly as `subagent_type: py-backend-reviewer:&lt;name&gt;` (agentic-tools-auditor, flask-fastapi-auditor, security-db-auditor). Keep each bullet's existing responsibility text unchanged.</step>
+    <step n="2" agent="oh-my-claudecode:executor">In commands/review-backend.md, extend line 15's group-split rule to state that every group runs the SAME three qualified auditors, and that group indices belong in the prompt body, never in the subagent_type. Never mint per-group or per-role aliases.</step>
+    <step n="3" agent="oh-my-claudecode:executor">In commands/review-backend.md line 36, qualify the verifier dispatch as `subagent_type: py-backend-reviewer:confidence-verifier`, and state that batch indices go in the prompt body, never the type.</step>
+    <step n="4" agent="oh-my-claudecode:executor">In commands/review-backend.md, add a short rule immediately after the Step 2 list: use only the four fully-qualified identifiers; do not invent, alias, abbreviate, or shorten them; and if any dispatch is rejected as unreachable, HALT and report the exact rejected identifier plus the four valid identifiers - never retry under a guessed name and never silently skip an audit. The failure being fixed here was five rejected dispatches that silently skipped the entire audit.</step>
+    <step n="5" agent="oh-my-claudecode:test-engineer">Create tests/test_agent_ids.py, stdlib only, no git and no network. Build the valid id set by reading `.claude-plugin/plugin.json` name plus every `agents/*.md` frontmatter `name:` line. Then assert, over commands/review-backend.md only: (a) every match of `py-backend-reviewer:[a-z0-9-]+` is a subset of the valid id set - this catches invented names like audit-g1-ff; (b) all four expected qualified ids appear; (c) the bare-name regex `(?&lt;!py-backend-reviewer:)(?&lt;!agents/)\b(agentic-tools-auditor|flask-fastapi-auditor|security-db-auditor|confidence-verifier)\b` matches ZERO lines. Use two separate test functions so a rename failure and a reintroduced bare name fail with distinct messages.</step>
+    <step n="6" agent="oh-my-claudecode:writer">In README.md lines 87-90 and 92-96, name the four fully-qualified identifiers verbatim and state that reviews over 25 files split into groups that each run the same three qualified auditors.</step>
+    <step n="7" agent="oh-my-claudecode:writer">In explain/pipeline.md lines 21-31 and 55-60, and explain/agents-and-skills.md lines 3-8, state that dispatch uses the fully-qualified `py-backend-reviewer:&lt;name&gt;` subagent_type, and note that an unreachable dispatch must halt rather than be retried under a guessed name. Keep existing structure and tone; cite commands/review-backend.md line numbers.</step>
+    <step n="8" agent="oh-my-claudecode:verifier">Run every verification_gate command; fail if any exit code != 0. Confirm the pre-fix state genuinely failed assertion (c) and that all four qualified ids are now present.</step>
+  </execution_steps>
+  <verification_gate>
+    <cmd>python3 -m pytest -q tests/test_agent_ids.py</cmd>
+    <cmd>python3 -m pytest -q tests/</cmd>
+    <cmd>for a in agentic-tools-auditor flask-fastapi-auditor security-db-auditor confidence-verifier; do grep -q "py-backend-reviewer:$a" commands/review-backend.md || exit 1; done</cmd>
+    <cmd>! grep -qP '(?&lt;!py-backend-reviewer:)(?&lt;!agents/)\b(agentic-tools-auditor|flask-fastapi-auditor|security-db-auditor|confidence-verifier)\b' commands/review-backend.md</cmd>
+  </verification_gate>
+</omc_execution_spec>

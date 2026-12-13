@@ -1,0 +1,18 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "py-backend-reviewer",
+  "version": "2.1.0",
+  "description": "Diff-scoped, multi-agent Flask/FastAPI backend reviewer for Claude Code with a commit gate and per-edit Ruff feedback.",
+  "owner": {
+    "name": "Rostam"
+  },
+  "plugins": [
+    {
+      "name": "py-backend-reviewer",
+      "description": "Diff-scoped, multi-agent Flask/FastAPI backend reviewer: parallel specialist audits, batched verification, commit gate, per-edit Ruff feedback.",
+      "source": "./",
+      "version": "2.1.0",
+      "category": "code-review"
+    }
+  ]
+}

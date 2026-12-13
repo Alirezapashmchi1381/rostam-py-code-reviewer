@@ -1,0 +1,385 @@
+<title>py-backend-reviewer docs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{
+  --bg:#fbfaf6; --elev:#ffffff; --inset:#f4f1e8;
+  --fg:#201e19; --mut:#6c675b; --faint:#98917f;
+  --line:#e6e2d5; --line-soft:#f0ede3;
+  --accent:#b45309; --accent-soft:#fbead7; --accent-ink:#a84a08;
+  --ok:#14532d; --ok-soft:#e0efe6;
+  --warn:#854d0e; --warn-soft:#fcefd6;
+  --crit:#7f1d1d; --crit-soft:#fbe3e3;
+  --link:#a84a08;
+  --body:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  --display:"Space Grotesk",var(--body);
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15140f; --elev:#1c1a13; --inset:#221f16;
+    --fg:#eceade; --mut:#a49c87; --faint:#6f6856;
+    --line:#34301f; --line-soft:#2a2718;
+    --accent:#f0a04b; --accent-soft:#3a2b14; --accent-ink:#fbc98d;
+    --ok:#8ad6a4; --ok-soft:#1c3227;
+    --warn:#f2c14e; --warn-soft:#3a2f13;
+    --crit:#f28c8c; --crit-soft:#3a1c1c;
+    --link:#f0a04b;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15140f; --elev:#1c1a13; --inset:#221f16;
+  --fg:#eceade; --mut:#a49c87; --faint:#6f6856;
+  --line:#34301f; --line-soft:#2a2718;
+  --accent:#f0a04b; --accent-soft:#3a2b14; --accent-ink:#fbc98d;
+  --ok:#8ad6a4; --ok-soft:#1c3227;
+  --warn:#f2c14e; --warn-soft:#3a2f13;
+  --crit:#f28c8c; --crit-soft:#3a1c1c;
+  --link:#f0a04b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.65;font-size:16px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+header.site{border-bottom:1px solid var(--line);background:var(--elev);padding:26px 0 20px;margin-bottom:26px}
+header.site .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-mark{width:46px;height:46px;border-radius:12px;flex:0 0 auto;background:linear-gradient(135deg,#d67f1f,#a84a08);color:#fff;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:20px;box-shadow:0 6px 16px rgba(168,74,8,.28)}
+h1{font-family:var(--display);font-size:clamp(24px,4.4vw,34px);line-height:1.1;margin:0;letter-spacing:-.01em}
+.tag{color:var(--mut);font-size:14.5px;margin-top:6px}
+.crumbs{color:var(--faint);font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+.version{font-family:var(--mono);font-size:12px;color:var(--accent-ink);background:var(--accent-soft);border:1px solid var(--line);padding:4px 10px;border-radius:999px;white-space:nowrap;font-weight:600}
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:36px;align-items:start}
+@media (max-width:880px){.layout{display:block}}
+nav.rail{position:sticky;top:18px;font-size:14px}
+@media (max-width:880px){nav.rail{position:static}}
+nav.rail details{background:var(--elev);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+nav.rail summary{cursor:pointer;font-weight:700;font-family:var(--display);margin:2px 0 6px;list-style:none;display:flex;align-items:center;justify-content:space-between}
+nav.rail summary::after{content:"›";transition:.2s;color:var(--faint);display:inline-block;transform:rotate(90deg)}
+nav.rail details[open] summary::after{transform:rotate(-90deg)}
+nav.rail ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:1px}
+nav.rail a{display:block;padding:6px 9px;border-radius:8px;color:var(--mut);text-decoration:none}
+nav.rail a:hover{background:var(--inset);color:var(--fg)}
+nav.rail a.cur{color:var(--accent-ink);font-weight:600;background:var(--accent-soft)}
+main{min-width:0;max-width:720px}
+section{margin-bottom:44px;scroll-margin-top:18px}
+h2{font-family:var(--display);font-size:23px;margin:0 0 14px;line-height:1.2;padding-bottom:8px;border-bottom:1px solid var(--line);letter-spacing:-.01em}
+h3{font-family:var(--display);font-size:17px;margin:26px 0 8px}
+h4{font-size:15px;margin:18px 0 6px}
+p{margin:0 0 12px}
+.lead{font-size:17px;color:var(--mut)}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+code{font-family:var(--mono);font-size:.86em;background:var(--inset);border:1px solid var(--line-soft);border-radius:6px;padding:1px 6px}
+pre{font-family:var(--mono);font-size:13px;line-height:1.55;background:var(--inset);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;margin:14px 0}
+pre code{background:none;border:none;padding:0}
+.callout{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 16px;background:var(--elev);margin:16px 0}
+.callout.ok{border-left-color:var(--ok)}
+.callout.warn{border-left-color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0;display:block;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--display);font-size:13px;letter-spacing:.02em;color:var(--mut);background:var(--inset)}
+tbody tr:nth-child(even){background:var(--line-soft)}
+.sev{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;padding:2px 8px;border-radius:999px;vertical-align:middle;font-family:var(--mono)}
+.sev.API{background:linear-gradient(135deg,#d67f1f,#a84a08);color:#fff}
+.sev.CRIT{background:var(--crit-soft);color:var(--crit)}
+.sev.HIGH{background:var(--warn-soft);color:var(--warn)}
+.sev.MED{background:var(--ok-soft);color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:16px 0}
+.card{background:var(--elev);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card .n{font-family:var(--display);font-weight:700;font-size:30px;line-height:1;color:var(--accent-ink);margin-bottom:6px;font-variant-numeric:tabular-nums}
+.card .lbl{font-size:13px;color:var(--mut)}
+.card .sub{font-size:12.5px;color:var(--faint);margin-top:4px}
+.filetree{font-family:var(--mono);font-size:13.5px;background:var(--elev);border:1px solid var(--line);border-radius:12px;padding:16px 20px;overflow-x:auto;line-height:1.7;margin:14px 0}
+.filetree .cmt{color:var(--faint)}
+.mermaid{background:var(--elev);border:1px solid var(--line);border-radius:14px;padding:14px;margin:16px 0;overflow-x:auto}
+footer{margin:40px 0 30px;padding-top:18px;border-top:1px solid var(--line);color:var(--faint);font-size:13px}
+::selection{background:var(--accent-soft)}
+</style>
+
+<div class="wrap">
+  <header class="site" style="padding-top:14px">
+    <div class="wrap" style="padding:0">
+      <div class="brand">
+        <div class="brand-mark">Py</div>
+        <div>
+          <div class="crumbs">Sepid Tools &middot; Python Code Reviewer</div>
+          <h1>py-backend-reviewer</h1>
+          <div class="tag">Diff-scoped, multi-agent Flask / FastAPI reviewer for Claude Code</div>
+        </div>
+      </div>
+      <span class="version">v2.0.0</span>
+    </div>
+  </header>
+
+  <div class="layout">
+  <nav class="rail">
+    <details open>
+      <summary>Contents</summary>
+      <ol>
+        <li><a href="#overview">Overview &amp; pipeline</a></li>
+        <li><a href="#layout">Plugin layout</a></li>
+        <li><a href="#deps">The 5 stages</a></li>
+        <li><a href="#checks">What it checks</a></li>
+        <li><a href="#hooks">Hooks &amp; commit gate</a></li>
+        <li><a href="#stamp">Fingerprint &amp; data flow</a></li>
+        <li><a href="#install">Install &amp; use</a></li>
+        <li><a href="#tradeoffs">Design trade-offs</a></li>
+      </ol>
+    </details>
+  </nav>
+
+<main>
+  <section id="overview">
+    <h2>What it does</h2>
+    <p class="lead">A diff-scoped, multi-agent reviewer that audits only the lines your change touches. It runs two specialized auditors in parallel, adversarially verifies their findings against the real code, drops false positives by a confidence threshold, and lets a clean review "stamp" your work so the commit hook lets you commit.</p>
+    <p>No LLM tokens are spent until the audit stage: <code>scope.py</code> decides what to review and which framework stack is in play with pure dependency/string scanning (Python stdlib only). The hard gate on committing is deterministic, not a model prompt.</p>
+
+    <div class="mermaid">
+<pre class="mermaid">
+flowchart LR
+    CMD["/review-backend command"]
+    S1["scope.py<br/>files + stack detect"] --> A1["flask-fastapi-auditor"]
+    S1 --> A2["security-db-auditor"]
+    A1 &amp; A2 --> S3["confidence-verifier<br/>score 0-100"]
+    S3 --> S4["filter threshold<br/>+ report by severity"]
+    S4 -->|"clean"| S5["stamp.py"]
+    S5 --> GATE["git commit allowed"]
+    GATE -. "fingerprint mismatch" .-> BLOCK["commit blocked (exit 2)"]
+</pre>
+    </div>
+
+    <div class="grid">
+      <div class="card"><div class="n">0</div><div class="lbl">No tokens on scope</div><div class="sub">Scope + stack detect is pure stdlib Python</div></div>
+      <div class="card"><div class="n">2</div><div class="lbl">Parallel auditors</div><div class="sub">Framework + security, one message</div></div>
+      <div class="card"><div class="n">0-100</div><div class="lbl">Confidence score</div><div class="sub">Adversarial verifier filters false positives</div></div>
+      <div class="card"><div class="n">1</div><div class="lbl">Commit gate</div><div class="sub">Fingerprint stamp unlocks git commit</div></div>
+    </div>
+  </section>
+
+  <section id="layout">
+    <h2>Plugin layout</h2>
+    <p>Two clean layers: deterministic scripts that cost nothing, and agentic brains that make the calls. Skills are declarative checklists the auditors load.</p>
+    <div class="filetree">
+py-backend-reviewer/<br/>
+&#9500;&#9472;&#9472; README.md<span class="cmt">   quickstart (install / use)</span><br/>
+&#9500;&#9472;&#9472; DOCUMENTATION.md<span class="cmt">   long-form reference</span><br/>
+&#9500;&#9472;&#9472; hooks/<br/>
+&#9474;&#160;&#160; &#9492;&#9472;&#9472; hooks.json<span class="cmt">   commit gate + Ruff hooks</span><br/>
+&#9500;&#9472;&#9472; commands/<br/>
+&#9474;&#160;&#160; &#9492;&#9472;&#9472; review-backend.md<span class="cmt">   slash-command orchestrator</span><br/>
+&#9500;&#9472;&#9472; scripts/<span class="cmt">   deterministic, stdlib-only python</span><br/>
+&#9474;&#160;&#160; &#9500;&#9472;&#9472; common.py<span class="cmt">   git + fingerprint helpers</span><br/>
+&#9474;&#160;&#160; &#9500;&#9472;&#9472; scope.py<span class="cmt">   resolve files/diff + detect stack</span><br/>
+&#9474;&#160;&#160; &#9500;&#9472;&#9472; stamp.py<span class="cmt">   write fingerprint = reviewed</span><br/>
+&#9474;&#160;&#160; &#9500;&#9472;&#9472; commit_gate.py<span class="cmt">   PreToolUse Bash hook</span><br/>
+&#9474;&#160;&#160; &#9492;&#9472;&#9472; ruff_post.py<span class="cmt">   PostToolUse Edit/Write hook</span><br/>
+&#9500;&#9472;&#9472; agents/<span class="cmt">   subagent prompts (sonnet)</span><br/>
+&#9474;&#160;&#160; &#9500;&#9472;&#9472; flask-fastapi-auditor.md<br/>
+&#9474;&#160;&#160; &#9500;&#9472;&#9472; security-db-auditor.md<br/>
+&#9474;&#160;&#160; &#9492;&#9472;&#9472; confidence-verifier.md<br/>
+&#9492;&#9472;&#9472; skills/<span class="cmt">   auto-triggered checklists</span><br/>
+&#160;&#160;&#160;&#160;&#9500;&#9472;&#9472; flask-best-practices/<br/>
+&#160;&#160;&#160;&#160;&#9500;&#9472;&#9472; fastapi-best-practices/<br/>
+&#160;&#160;&#160;&#160;&#9492;&#9472;&#9472; python-api-security/
+    </div>
+    <table>
+      <thead><tr><th>Layer</th><th>Role</th><th>Cost</th></tr></thead>
+      <tbody>
+        <tr><td><code>scripts/**</code></td><td>git scope, stack detect, fingerprint, commit gate, Ruff</td><td>Free (stdlib)</td></tr>
+        <tr><td><code>agents/**</code></td><td>audit, adversarial verification</td><td>LLM (sonnet)</td></tr>
+        <tr><td><code>skills/**</code></td><td>declarative checklists the agents load</td><td>Free</td></tr>
+        <tr><td><code>commands/**</code> + <code>hooks/**</code></td><td>Claude Code interface</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="deps">
+    <h2>The 5 stages</h2>
+    <p><code>/review-backend</code> walks five stages. Scope argument and options:</p>
+    <pre><code>/review-backend                 # uncommitted changes (default)
+/review-backend staged          # only staged changes
+/review-backend branch          # vs merge-base of main/master
+/review-backend app/api         # whole-file review of a path (no diff)
+/review-backend --threshold 85  # raise the confidence bar
+/review-backend --block HIGH    # require MEDIUM+ to stamp too</code></pre>
+
+    <h3>Stage 1 &mdash; Resolve scope (deterministic)</h3>
+    <p><code>scope.py</code> returns JSON: <code>files</code>, <code>diff_cmd</code>, <code>stack</code>, <code>claude_md</code>.</p>
+    <ul>
+      <li><b>files</b> &mdash; the <code>.py</code> files from the chosen scope (changes / staged / branch / paths). Empty means "nothing to review".</li>
+      <li><b>stack</b> &mdash; detects <code>flask</code>, <code>fastapi</code>, <code>sqlalchemy</code>, <code>pydantic</code>, <code>pydantic_v2</code>, <code>async_sqlalchemy</code> from dependency files and imports.</li>
+      <li><b>claude_md</b> &mdash; <code>CLAUDE.md</code> / <code>.claude/CLAUDE.md</code> so project conventions count as rules.</li>
+    </ul>
+    <p>Large diffs (&gt;25 files) are split into groups of ~10, and stage 2 runs once per group, all in parallel.</p>
+
+    <h3>Stage 2 &mdash; Parallel specialist audit</h3>
+    <table>
+      <thead><tr><th>Agent</th><th>Focus</th><th>Skills loaded</th></tr></thead>
+      <tbody>
+        <tr><td><b>flask-fastapi-auditor</b></td><td>framework lifecycle, event-loop safety, DI, schemas, transactions</td><td><code>flask-best-practices</code> / <code>fastapi-best-practices</code> (only those matching stack)</td></tr>
+        <tr><td><b>security-db-auditor</b></td><td>authn/z, IDOR, injection, SSRF, secrets, data exposure, N+1, session/pool leaks</td><td><code>python-api-security</code> + OWASP checklist</td></tr>
+      </tbody>
+    </table>
+    <p>Both emit findings as JSON lines only, one object per finding, capped at the 15 most important:</p>
+    <pre><code>{"id":"F1","file":"app/api/users.py","line":42,"severity":"CRITICAL|HIGH|MEDIUM",
+ "category":"async-blocking","claim":"...","evidence":"...","fix":"minimal patch",
+ "introduced_by_change":true}</code></pre>
+
+    <h3>Stage 3 &mdash; Dedupe, then batched adversarial verification</h3>
+    <ul>
+      <li>Exact duplicates merged (same file, line &plusmn;3, same category &rarr; keep higher severity).</li>
+      <li>Grouped by file (max 8 per batch); one <code>confidence-verifier</code> per batch, all in parallel.</li>
+      <li>The verifier reads the full file, traces callers, decorators, middleware, <code>Depends</code>/<code>dependencies=[]</code>, blueprint <code>before_request</code>, global handlers, base schemas, settings; checks if the defect is mitigated elsewhere, reachable, and introduced by this change.</li>
+    </ul>
+    <table>
+      <thead><tr><th style="width:90px">Score</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><b>0-25</b></td><td>false positive / style nit / pre-existing &amp; untouched</td></tr>
+        <tr><td><b>26-50</b></td><td>speculative, no concrete evidence</td></tr>
+        <tr><td><b>51-79</b></td><td>plausible smell or minor maintainability issue</td></tr>
+        <tr><td><b>80-89</b></td><td>verified real bug / vuln / perf problem, confirmed in context</td></tr>
+        <tr><td><b>90-100</b></td><td>critical &amp; unambiguous, directly provable</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Stage 4 &mdash; Filter and report</h3>
+    <ul>
+      <li>Drop <code>score &lt; threshold</code> (default 80) and, in diff modes, any with <code>introduced_by_change == false</code>.</li>
+      <li>Nothing survives &rarr; one pass line with counts. Otherwise group by severity (CRITICAL &gt; HIGH &gt; MEDIUM), each with <code>file:line | score | category</code>, one-sentence root cause and a minimal patch.</li>
+      <li>End with a summary line: files reviewed, agents run, candidates &rarr; survivors.</li>
+    </ul>
+
+    <h3>Stage 5 &mdash; Stamp</h3>
+    <ul>
+      <li>If no surviving finding is at/above <code>--block</code> (default HIGH), <code>stamp.py</code> writes the fingerprint of all uncommitted <code>.py</code> changes into <code>.git/claude-py-review-stamp</code>.</li>
+      <li>Otherwise it does <b>not</b> stamp &mdash; commit stays blocked until findings are fixed.</li>
+      <li>Any later edit re-arms the gate.</li>
+    </ul>
+  </section>
+  <section id="checks">
+    <h2>What it checks</h2>
+    <p class="lead">The full checklist baked into the skills &mdash; what "reviewed" actually means here. The verifier drops anything that cannot be proven in the surrounding code, so these are the honest guardrails.</p>
+
+    <h3>Flask <span class="sev API">FLASK</span></h3>
+    <ul class="tight">
+      <li><b>Contexts:</b> <code>request</code>/<code>session</code>/<code>g</code>/<code>current_app</code> in threads/Celery/import time; module-level app instead of <code>Blueprint</code>+<code>create_app()</code>; per-request state in module globals.</li>
+      <li><b>Input/output:</b> un-validated <code>request.json</code>/<code>args</code>; <code>get_json()</code> when possibly <code>None</code>; mass assignment <code>Model(**request.json)</code>; returning <code>password_hash</code>/tokens; open redirects; path traversal / unvalidated uploads.</li>
+      <li><b>Security defaults:</b> <code>debug=True</code> in prod, hardcoded <code>SECRET_KEY</code>, weak cookie flags, missing CSRF, <code>flask_cors(origins="*")</code> + credentials, Jinja <code>|safe</code>/SSTI.</li>
+      <li><b>WSGI capacity:</b> outbound HTTP without <code>timeout</code>, big CSV/PDF gen, CPU loops, <code>time.sleep</code> in handlers.</li>
+      <li><b>Errors:</b> bare <code>except:</code>, stack traces to clients, missing JSON <code>errorhandler</code>.</li>
+    </ul>
+
+    <h3>FastAPI <span class="sev API">FASTAPI</span></h3>
+    <ul class="tight">
+      <li><b>Event loop (usually CRITICAL):</b> blocking calls inside <code>async def</code> &mdash; <code>requests</code>, <code>urllib</code>, <code>time.sleep</code>, sync DB drivers/Session, boto3, <code>subprocess.run</code>, big file reads, bcrypt. <code>async def</code> with no <code>await</code>; dangling <code>asyncio.create_task</code>.</li>
+      <li><b>Dependencies:</b> sessions/HTTP clients built in the route body instead of a <code>yield</code> dependency; mutable defaults; missing <code>APIRouter(dependencies=[Depends(auth)])</code>.</li>
+      <li><b>Contracts:</b> missing <code>response_model</code> (ORM leak); one model in/out; unbounded list endpoints; <code>UploadFile</code> without size/type limits; raw <code>dict</code>/<code>Any</code> bodies; missing <code>extra="forbid"</code>.</li>
+      <li><b>Lifecycle:</b> <code>@app.on_event</code> vs <code>lifespan</code>; <code>BackgroundTasks</code> for durable work.</li>
+      <li><b>Security config:</b> lax CORS (credentials + <code>*</code>), JWT without pinned algorithms/exp, secrets in code, openapi/docs in prod.</li>
+    </ul>
+
+    <h3>Database &amp; security (both frameworks + OWASP)</h3>
+    <ul class="tight">
+      <li><b>Authn/z:</b> routes with no auth dependency; client-trusted roles; BOLA/IDOR on object fetches; weak password hashing; JWT pitfalls; missing rate limiting.</li>
+      <li><b>Injection:</b> f-string/raw SQL, <code>subprocess(shell=True)</code>, <code>eval</code>/<code>exec</code>/<code>render_template_string</code>, unsafe <code>pickle</code>/<code>yaml.load</code>, XXE/zip-slip.</li>
+      <li><b>SSRF/outbound:</b> user URLs without allow-list + private-IP blocking; no <code>timeout</code>; <code>verify=False</code>.</li>
+      <li><b>Data exposure:</b> leaking ORM objects with <code>password_hash</code>/tokens/PII; hardcoded secrets; verbose tracebacks; <code>DEBUG</code> on.</li>
+      <li><b>Integrity/perf:</b> missing rollback; unclosed/shared sessions; N+1 (needs <code>selectinload</code>/<code>joinedload</code>); unbounded <code>.all()</code>; check-then-write races; long transactions holding locks.</li>
+      <li><b>Async SQLAlchemy:</b> lazy-loading in async &rarr; <code>MissingGreenlet</code>; commit without rollback; shared <code>AsyncSession</code> across tasks; engine per request instead of lifespan; sync Session inside <code>async def</code>.</li>
+      <li><b>Pydantic v2:</b> legacy <code>.dict()</code>/<code>.parse_obj()</code>/<code>from_orm()</code>/<code>@validator</code>/<code>Config</code>; <code>Optional[X]</code> without default still required; missing <code>Field</code> constraints / <code>SecretStr</code> / <code>extra="forbid"</code>.</li>
+    </ul>
+  </section>
+
+  <section id="hooks">
+    <h2>Hooks &amp; the commit gate</h2>
+    <p>Two hooks in <code>hooks/hooks.json</code> make this a guardrail, not just a manual command.</p>
+    <div class="mermaid">
+<pre class="mermaid">
+flowchart TD
+    B1["PreToolUse (Bash): commit_gate.py"]
+    B1 --> B2{"fingerprint == stamp?"}
+    B2 -- "yes" --> B3["allow commit"]
+    B2 -- "no / no stamp" --> B4["block: exit 2"]
+    B2 -. "PY_REVIEW_SKIP=1" .-> B3
+    E1["PostToolUse (Edit/Write/MultiEdit): ruff_post.py"]
+    E1 --> E2{"ruff clean?"}
+    E2 -- "yes" --> E3["silent"]
+    E2 -- "no" --> E4["findings to Claude: exit 2"]
+</pre>
+    </div>
+    <h3>PreToolUse &mdash; <code>commit_gate.py</code></h3>
+    <ul>
+      <li>Reads the matched Bash command from hook stdin (JSON), not a file path.</li>
+      <li>Fires only on <code>git commit</code>; ignores other commands.</li>
+      <li>No repo or no uncommitted <code>.py</code> changes &rarr; allow. Fingerprint matches stamp &rarr; allow. Otherwise write a block message to stderr and <b>exit 2</b> (Claude Code blocks the call and feeds stderr back).</li>
+      <li>One-shot bypass: prefix with <code>PY_REVIEW_SKIP=1</code>.</li>
+    </ul>
+    <div class="callout warn"><b>Not a code owner.</b> Any <code>.py</code> edit after stamping changes the fingerprint and re-arms the gate &mdash; you must re-review before committing again.</div>
+    <h3>PostToolUse &mdash; <code>ruff_post.py</code></h3>
+    <ul>
+      <li>Reads the edited <code>file_path</code> from stdin; does nothing for non-<code>.py</code> or when <code>ruff</code> is absent.</li>
+      <li><b>Extends</b> (never replaces) the project's Ruff config via <code>--extend-select</code>.</li>
+      <li>Rules <code>E9,F,B,S,ASYNC</code>; Bandit <code>S</code> skipped for test files to reduce noise.</li>
+      <li>Clean &rarr; silent. Findings &rarr; stderr + exit 2 so Claude fixes them immediately.</li>
+    </ul>
+  </section>
+
+  <section id="stamp">
+    <h2>Data flow &amp; the fingerprint</h2>
+    <p>The commit gate rests on one idea: a <b>content fingerprint</b> of every uncommitted <code>.py</code> change.</p>
+    <div class="mermaid">
+<pre class="mermaid">
+sequenceDiagram
+    participant C as Claude (command)
+    participant S as scripts
+    participant A as agents
+    participant G as .git stamp
+    C->>S: scope.py
+    S-->>C: files, stack, diff_cmd
+    C->>A: flask-fastapi-auditor + security-db-auditor
+    A-->>C: findings (JSON lines)
+    C->>A: confidence-verifier (per file batch)
+    A-->>C: score + introduced_by_change
+    Note over C: filter by threshold
+    C->>S: stamp.py (if clean)
+    S->>G: write fingerprint
+    Note over C,G: later, at git commit
+    C->>S: commit_gate.py (PreToolUse)
+</pre>
+    </div>
+    <p><b>Fingerprint (<code>common.py</code>)</b> = SHA-256 over the tracked <code>git diff HEAD</code> (or cached) of <code>*.py</code>, plus each untracked <code>.py</code> file's path + content hash. Empty string when nothing to review. Stored at <code>.git/claude-py-review-stamp</code>.</p>
+  </section>
+
+  <section id="install">
+    <h2>Install &amp; use</h2>
+    <h3>Install</h3>
+    <pre><code>claude plugin validate ./py-backend-reviewer
+claude --plugin-dir ./py-backend-reviewer
+# optional companion for full PR reviews:
+/plugin install code-review@claude-plugins-official</code></pre>
+    <h3>Requirements</h3>
+    <ul>
+      <li><code>python3</code> (stdlib only), <code>git</code>.</li>
+      <li><code>ruff</code> optional &mdash; the PostToolUse hook is silent without it.</li>
+      <li>Windows: use <code>python</code> if <code>python3</code> is not on PATH (edit <code>hooks/hooks.json</code> + the command file).</li>
+    </ul>
+  </section>
+
+  <section id="tradeoffs">
+    <h2>Design trade-offs</h2>
+    <ul class="tight">
+      <li><b>No "prompt" hook</b> on every Bash/Edit (removed from v1 &mdash; slow, unreliable, demanded review before the first edit). Replaced by the deterministic commit gate.</li>
+      <li><b>Verification batched per file</b>, not per finding &rarr; far fewer subagent calls, and the verifier upgraded Haiku &rarr; Sonnet for reliability.</li>
+      <li><b><code>introduced_by_change</code> filter</b> keeps reviews focused on what your change caused, not pre-existing baggage.</li>
+      <li><b>Scope-first</b> spends agent tokens only on the files that matter; framework/stack detection is free.</li>
+    </ul>
+  </section>
+
+  <footer>
+    py-backend-reviewer v2.0.0 &middot; Sepid Tools &middot; generated documentation with architecture diagrams. Long-form version in <code>DOCUMENTATION.md</code>.
+  </footer>
+
+  </main>
+  </div>
+</div>

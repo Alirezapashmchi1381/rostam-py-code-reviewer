@@ -1,0 +1,47 @@
+<omc_execution_spec>
+  <meta mode="execute" model="deepseek-v4-flash" max_read_lines="300" />
+  <objective>Bring py-backend-reviewer docs to the current v2.1.0 state (README/DOCUMENTATION updated for the agentic auditor, log.py, dedupe.py, severity-taxonomy, uncited-drop rule, configurable Ruff rules) and add an explain/ folder with per-layer project explanations plus an index.</objective>
+  <context_targets>
+    <target file="commands/review-backend.md" lines="1-59" reason="Authoritative current pipeline definition (5 steps + 2b logging) that docs must describe" />
+    <target file="docs/improvement.md" lines="1-300" reason="Records implemented changes (dedupe.py, severity-taxonomy, configurable ruff, uncited drops) vs DOCUMENTATION.md v2.0.0 text" />
+    <target file="scripts/common.py" lines="1-46" reason="Fingerprint sections HEAD/CACHED/WORKTREE - DOCUMENTATION section 6 describes an outdated OR-fallback" />
+    <target file="scripts/scope.py" lines="1-74" reason="Output schema incl. agentic_files and stack detection; source for explain/scope-and-stack.md" />
+    <target file="scripts/dedupe.py" lines="1-98" reason="Deterministic dedupe absent from DOCUMENTATION.md; source for explain/dedupe.md" />
+    <target file="scripts/ruff_post.py" lines="1-91" reason="Configurable rule selection via env/pyproject (DOCUMENTATION 5.2 says hardcoded); source for explain/hooks.md" />
+    <target file="scripts/commit_gate.py" lines="1-36" reason="Commit gate behavior for explain/hooks.md" />
+    <target file="scripts/log.py" lines="1-52" reason="AI_log.md changelog writer missing from DOCUMENTATION layout tree" />
+    <target file="scripts/stamp.py" lines="1-11" reason="Stamp writer; trivial but part of pipeline explanation" />
+    <target file="agents/confidence-verifier.md" lines="1-21" reason="Verifier rubric and hard evidence rule (uncited >=80 drops) for explain/pipeline.md" />
+    <target file="agents/flask-fastapi-auditor.md" lines="1-19" reason="Auditor persona/output schema for explain/agents-and-skills.md" />
+    <target file="agents/security-db-auditor.md" lines="1-19" reason="Auditor persona/output schema for explain/agents-and-skills.md" />
+    <target file="agents/agentic-tools-auditor.md" lines="1-24" reason="v2.1.0 agentic auditor; must appear in explain/agents-and-skills.md" />
+    <target file="skills/severity-taxonomy.md" lines="1-13" reason="Shared CRITICAL/HIGH/MEDIUM definitions absent from DOCUMENTATION.md" />
+    <target file="README.md" lines="1-117" reason="Verify install/use/hooks/changelog sections match current behavior; fix drift" />
+    <target file="DOCUMENTATION.md" lines="1-300" reason="Architecture doc at v2.0.0: layout tree, pipeline, fingerprints need v2.1.0 updates" />
+    <target file="DOCUMENTATION.md" lines="300-438" reason="Hooks, data flow, version history sections needing v2.1.0 updates" />
+    <target file="hooks/hooks.json" lines="1-21" reason="Hook wiring and timeouts for explain/hooks.md" />
+    <target file="tests/conftest.py" lines="1-300" reason="Test layout for explain/scripts.md (test targets, fixtures)" />
+  </context_targets>
+  <agent_roster>
+    <agent id="oh-my-claudecode:writer" owns="README.md,DOCUMENTATION.md">Update README.md and DOCUMENTATION.md to v2.1.0 reality: add agentic-tools-auditor, log.py/AI_log.md, dedupe.py, severity-taxonomy.md, uncited-drop rule, configurable ruff select, current fingerprint (HEAD+CACHED+WORKTREE), updated layout tree and version history.</agent>
+    <agent id="oh-my-claudecode:executor" owns="explain/README.md,explain/architecture.md,explain/pipeline.md,explain/scripts.md,explain/agents-and-skills.md,explain/hooks.md,explain/dedupe-and-verification.md">Create the explain/ folder with an index README.md plus six focused explanation files, each citing real file paths and current behavior.</agent>
+  </agent_roster>
+  <negative_constraints>
+    <rule>Do not read more than 300 lines per file; use targeted line ranges or grep.</rule>
+    <rule>Do not edit files outside owned paths in agent_roster (scripts/, agents/, skills/, commands/, hooks/, tests/ are read-only for this task).</rule>
+    <rule>Do not refactor unrelated functions, imports, or formatting; documentation-only task, no code changes.</rule>
+    <rule>Do not invent flags, versions, or behaviors not present in the target files; verify every claim by reading the referenced file.</rule>
+    <rule>Do not modify DOCUMENTATION.html; it is out of scope.</rule>
+    <rule>Do not dump full files into prompts or reports; cite file:line.</rule>
+  </negative_constraints>
+  <execution_steps>
+    <step n="1" agent="oh-my-claudecode:writer">Read commands/review-backend.md, docs/improvement.md, and scripts/ targets; update README.md and DOCUMENTATION.md so every claim matches current code (v2.1.0 + unreleased markdown-report behavior); keep existing structure and tone; bump the DOCUMENTATION version history with an unreleased entry.</step>
+    <step n="2" agent="oh-my-claudecode:executor">Read the context targets and create explain/README.md (index with one-paragraph map of the folder) and the six explanation files: architecture.md (layers: scripts/agents/skills/commands/hooks + data flow), pipeline.md (the 5-step review walkthrough incl. Step 2b and uncited drops), scripts.md (each script's I/O contract), agents-and-skills.md (auditors, verifier rubric, severity taxonomy, skill triggers), hooks.md (commit gate fingerprint logic + ruff feedback incl. configurable rule selection), dedupe-and-verification.md (deterministic dedupe + batched adversarial verification).</step>
+    <step n="3" agent="oh-my-claudecode:writer">Cross-check explain/ file paths against the updated layout tree; fix any dangling references.</step>
+    <step n="4" agent="oh-my-claudecode:verifier">Run verification_gate; fail if exit code != 0. Confirm no non-doc files were modified.</step>
+  </execution_steps>
+  <verification_gate>
+    <cmd>python3 -m pytest -q tests/</cmd>
+    <cmd>test -f explain/README.md &amp;&amp; test -f explain/architecture.md &amp;&amp; test -f explain/pipeline.md &amp;&amp; test -f explain/scripts.md &amp;&amp; test -f explain/agents-and-skills.md &amp;&amp; test -f explain/hooks.md &amp;&amp; test -f explain/dedupe-and-verification.md</cmd>
+  </verification_gate>
+</omc_execution_spec>

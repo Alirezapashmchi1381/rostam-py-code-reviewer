@@ -1,0 +1,20 @@
+{
+  "name": "py-backend-reviewer",
+  "version": "2.1.0",
+  "displayName": "Py Backend Reviewer",
+  "description": "Diff-scoped, multi-agent Flask/FastAPI backend reviewer for Claude Code: parallel specialist audits (framework, security/DB, agentic tooling), batched confidence-style verification, markdown reports in code-review/, commit gate, and per-edit Ruff feedback.",
+  "author": {
+    "name": "Rostam"
+  },
+  "keywords": [
+    "python",
+    "flask",
+    "fastapi",
+    "code-review",
+    "security",
+    "ruff",
+    "backend",
+    "multi-agent",
+    "claude-code-plugin"
+  ]
+}

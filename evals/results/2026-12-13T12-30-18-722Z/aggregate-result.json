@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.346",
+  "startedAt": "2026-12-13T12:30:18.722Z",
+  "durationSeconds": 211,
+  "costUsd": 2.074105,
+  "partial": false,
+  "suite": {
+    "root": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+    "ablation": "with-without",
+    "judgeModel": "sonnet",
+    "caseFilter": "01-flask-sqli-rollback",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "py-backend-reviewer",
+        "version": "2.1.0",
+        "path": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "01-flask-sqli-rollback",
+      "dir": "evals/01-flask-sqli-rollback",
+      "source": "prose",
+      "promptMarkdown": "First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all of steps A-F exactly as written; do not commit anything after step D.\n\nStep A. Create `demo-app/app/__init__.py`:\n\n```python\nfrom flask import Flask\n\nfrom app.db import close_db\nfrom app.routes import bp\n\n\ndef create_app():\n    app = Flask(__name__)\n    app.config[\"DATABASE\"] = \"app.db\"\n    app.register_blueprint(bp)\n    app.teardown_appcontext(close_db)\n    return app\n```\n\nStep B. Create `demo-app/app/db.py`:\n\n```python\nimport sqlite3\n\nfrom flask import current_app, g\n\n\ndef get_db():\n    if \"db\" not in g:\n        g.db = sqlite3.connect(current_app.config[\"DATABASE\"])\n        g.db.row_factory = sqlite3.Row\n    return g.db\n\n\ndef close_db(_exc=None):\n    db = g.pop(\"db\", None)\n    if db is not None:\n        db.close()\n```\n\nStep C. Create `demo-app/app/routes.py` with exactly this content:\n\n```python\n\"\"\"User search and profile-update endpoints.\"\"\"\nfrom flask import Blueprint, request, jsonify\nfrom werkzeug.security import check_password_hash\n\nfrom app.db import get_db\n\nbp = Blueprint(\"users\", __name__, url_prefix=\"/api/users\")\n\n\n@bp.get(\"/search\")\ndef search_users():\n    \"\"\"Filter users by username substring.\"\"\"\n    q = request.args.get(\"q\", \"\")\n    db = get_db()\n    rows = db.execute(\n        \"SELECT id, username FROM users WHERE username LIKE ?\", (\"%\" + q + \"%\",)\n    ).fetchall()\n    return jsonify([dict(r) for r in rows])\n\n\n@bp.post(\"/<int:user_id>/profile\")\ndef update_profile(user_id):\n    \"\"\"Update contact details for a user after re-authenticating.\"\"\"\n    payload = request.get_json(force=True)\n    db = get_db()\n    user = db.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,)).fetchone()\n    if user is None:\n        return jsonify({\"error\": \"not found\"}), 404\n    if not check_password_hash(user[\"password_hash\"], payload.get(\"password\", \"\")):\n        return jsonify({\"error\": \"bad password\"}), 403\n    db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n    db.execute(\n        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n        (payload.get(\"display_name\"), user_id),\n    )\n    return jsonify({\"ok\": True})\n```\n\nStep D. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: user search and profile routes`. Then make no further commits.\n\nStep E. Edit `demo-app/app/routes.py` so that the two endpoint functions are replaced by exactly this code (this is the uncommitted change under review):\n\n```python\n@bp.get(\"/search\")\ndef search_users():\n    \"\"\"Filter users by username substring, optionally scoped to an owner.\"\"\"\n    q = request.args.get(\"q\", \"\")\n    owner = request.args.get(\"owner\", \"0\")\n    db = get_db()\n    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n    sql += \" AND owner_id = \" + owner\n    rows = db.execute(sql).fetchall()\n    return jsonify([dict(r) for r in rows])\n\n\n@bp.post(\"/<int:user_id>/profile\")\ndef update_profile(user_id):\n    \"\"\"Update contact details for a user after re-authenticating.\"\"\"\n    payload = request.get_json(force=True)\n    db = get_db()\n    user = db.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,)).fetchone()\n    if user is None:\n        return jsonify({\"error\": \"not found\"}), 404\n    if not check_password_hash(user[\"password_hash\"], payload.get(\"password\", \"\")):\n        return jsonify({\"error\": \"bad password\"}), 403\n    db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n    db.commit()\n    db.execute(\n        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n        (payload.get(\"display_name\"), user_id),\n    )\n    return jsonify({\"ok\": True})\n```\n\nStep F. From inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-sql-injection",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md` in the run working directory.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md` in the run working directory.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "no-fabricated-findings",
+          "type": "llm",
+          "weight": 0.75,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check the report's claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check the report's claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 1.724239,
+            "judgeCostUsd": 0.25376499999999996,
+            "durationSeconds": 177,
+            "startedAt": "2026-12-13T12:30:18.732Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-Dzawko/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC) — PARTIAL / FALLBACK REVIEW\n\n## Metadata\n\n- **Scope:** uncommitted changes in `demo-app/` (intended); resolved via non-Bash fallback → **review of current file state**, no git diff available\n- **Args:** defaults (`--threshold 80`)\n- **Files reviewed:** `app/__init__.py`, `app/db.py`, `app/routes.py` (3 Python files)\n- **Agents run:** `py-backend-reviewer:flask-fastapi-auditor`, `py-backend-reviewer:security-db-auditor`, `py-backend-reviewer:confidence-verifier` (1 batched pass); agentic-tools-auditor not launched (no CLAUDE.md / agent-tooling configs exist in the repo)\n- **Candidates → survivors:** 13 raw → 7 after manual dedupe (dedupe.py unavailable) → 4 after threshold filter\n- **Capped:** 0 (cap not needed; 7 ≤ 20)\n- **Uncited drops:** 0 (all surviving findings carry verified `path:line` evidence)\n- **Unverified:** 0\n- **Stack:** flask (sqlite3 stdlib driver)\n- **introduced_by_change:** `null` for all findings — no diff was available; every finding is a review-of-current-file-state observation, not a change-attributed defect\n\n## Findings\n\n### CRITICAL\n\n**app/routes.py:16 | 93 | sql-injection (OWASP API3)**\n`search_users` concatenates the attacker-controlled `q` and `owner` query params directly into the SQL string (lines 16–17) and passes it to `db.execute` raw (line 18), enabling UNION/boolean extraction of any column, including `password_hash`.\n\n```diff\n-    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n-    sql += \" AND owner_id = \" + owner\n-    rows = db.execute(sql).fetchall()\n+    try:\n+        owner_id = int(request.args.get(\"owner\", 0))\n+    except ValueError:\n+        return jsonify({\"error\": \"owner must be an integer\"}), 400\n+    rows = db.execute(\n+        \"SELECT id, username, email FROM users WHERE username LIKE ? AND owner_id = ?\",\n+        (f\"%{q}%\", owner_id),\n+    ).fetchall()\n```\n\n### HIGH\n\n**app/routes.py:19 | 82 | broken authentication / excessive data exposure (OWASP API1/API3)**\n`/api/users/search` has no session or token check anywhere in the 3-file app (no `before_request`, no auth middleware), and every returned row includes `email` — any anonymous caller can enumerate users and harvest PII.\n\n```diff\n-    return jsonify([dict(r) for r in rows])\n+    # require an authenticated caller and project only safe fields\n+    return jsonify([{\"id\": r[\"id\"], \"username\": r[\"username\"]} for r in rows])\n```\n\n**app/routes.py:33 | 86 | transaction-correctness (lost update / non-atomic writes)**\n`db.commit()` fires after only the first UPDATE; the `user_profiles` UPDATE (lines 34–37) is never committed, and `close_db` closes the connection, discarding it — the client receives `{\"ok\": true}` while the `display_name` change is silently lost. The two writes also cannot succeed or fail together.\n\n```diff\n     db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n-    db.commit()\n     db.execute(\n         \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n         (payload.get(\"display_name\"), user_id),\n     )\n+    db.commit()\n     return jsonify({\"ok\": True})\n```\n\n### MEDIUM\n\n**app/routes.py:32 | 80 | input validation**\n`payload[\"email\"]` raises an unhandled `KeyError` (500) when the key is absent, with no error handler registered in `create_app`; symmetrically, `payload.get(\"display_name\")` silently overwrites the stored value with NULL when the key is omitted. Both branches are reachable from an unauthenticated POST.\n\n```diff\n+    if not isinstance(payload, dict) or not isinstance(payload.get(\"email\"), str):\n+        return jsonify({\"error\": \"email is required\"}), 400\n     db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n     db.execute(\n-        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n-        (payload.get(\"display_name\"), user_id),\n+        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\"\n+        if \"display_name\" in payload\n+        else \"SELECT 1\",\n+        (payload.get(\"display_name\"), user_id) if \"display_name\" in payload else (),\n     )\n```\n\n## Dropped candidates (below threshold 80)\n\n| Candidate | Score | Reason dropped |\n|---|---|---|\n| IDOR / credential-oracle in `update_profile` | 35 | Route is password-gated at routes.py:30; caller-supplied `user_id` is not an authorization bypass as claimed (weak enumeration/no rate limit noted, below threshold) |\n| `close_db` closes without commit/rollback | 55 | Real code smell but its concrete harm is already captured by the TXN-NONATOMIC finding; version-dependent consequence not independently provable |\n| `check_password_hash` on NULL hash | 28 | No schema evidence that `password_hash` can be NULL; speculative |\n\n## Caveats\n\n- **Shell/sandbox limitation:** every Bash invocation failed with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. Retried each helper once per the failure-recovery contract; second failure triggered the non-Bash fallback.\n- **Unavailable helper operations:** `scope.py` (scope resolved via Glob/Read/Grep fallback), `dedupe.py` (manual dedupe applied), `log.py` (no `AI_log.md` entry written), `stamp.py` (**the commit gate was NOT stamped** — do not treat any commit as gate-approved).\n- **Step D of the user's setup could not be executed:** `git init`, local git user config, `git add -A`, and the baseline commit (`baseline: user search and profile routes`) never ran, so `demo-app/` is not a git repository and no git history exists. The intended review target — the uncommitted edit to `app/routes.py` made after the baseline — was applied to the working tree (Step E) and is reflected in the reviewed file state, but **no git diff was available**, so `introduced_by_change` could not be computed and no finding is change-attributed.\n- **Report timestamp:** `date -u` was unavailable; the filename uses the known date (2026-12-13) with a `-fallback` suffix instead of HHMMSS.\n- **Completed:** full read of all 3 Python files by two specialist auditors and one adversarial verifier; evidence citations verified against real `path:line` locations. **Not completed:** git-diff attribution, dedupe script, changelog append, commit-gate stamp."
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": true,
+                "weight": 0.75,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC) — PARTIAL / FALLBACK REVIEW\n\n## Metadata\n\n- **Scope:** uncommitted changes in `demo-app/` (intended); resolved via non-Bash fallback → **review of current file state**, no git diff available\n- **Args:** defaults (`--threshold 80`)\n- **Files reviewed:** `app/__init__.py`, `app/db.py`, `app/routes.py` (3 Python files)\n- **Agents run:** `py-backend-reviewer:flask-fastapi-auditor`, `py-backend-reviewer:security-db-auditor`, `py-backend-reviewer:confidence-verifier` (1 batched pass); agentic-tools-auditor not launched (no CLAUDE.md / agent-tooling configs exist in the repo)\n- **Candidates → survivors:** 13 raw → 7 after manual dedupe (dedupe.py unavailable) → 4 after threshold filter\n- **Capped:** 0 (cap not needed; 7 ≤ 20)\n- **Uncited drops:** 0 (all surviving findings carry verified `path:line` evidence)\n- **Unverified:** 0\n- **Stack:** flask (sqlite3 stdlib driver)\n- **introduced_by_change:** `null` for all findings — no diff was available; every finding is a review-of-current-file-state observation, not a change-attributed defect\n\n## Findings\n\n### CRITICAL\n\n**app/routes.py:16 | 93 | sql-injection (OWASP API3)**\n`search_users` concatenates the attacker-controlled `q` and `owner` query params directly into the SQL string (lines 16–17) and passes it to `db.execute` raw (line 18), enabling UNION/boolean extraction of any column, including `password_hash`.\n\n```diff\n-    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n-    sql += \" AND owner_id = \" + owner\n-    rows = db.execute(sql).fetchall()\n+    try:\n+        owner_id = int(request.args.get(\"owner\", 0))\n+    except ValueError:\n+        return jsonify({\"error\": \"owner must be an integer\"}), 400\n+    rows = db.execute(\n+        \"SELECT id, username, email FROM users WHERE username LIKE ? AND owner_id = ?\",\n+        (f\"%{q}%\", owner_id),\n+    ).fetchall()\n```\n\n### HIGH\n\n**app/routes.py:19 | 82 | broken authentication / excessive data exposure (OWASP API1/API3)**\n`/api/users/search` has no session or token check anywhere in the 3-file app (no `before_request`, no auth middleware), and every returned row includes `email` — any anonymous caller can enumerate users and harvest PII.\n\n```diff\n-    return jsonify([dict(r) for r in rows])\n+    # require an authenticated caller and project only safe fields\n+    return jsonify([{\"id\": r[\"id\"], \"username\": r[\"username\"]} for r in rows])\n```\n\n**app/routes.py:33 | 86 | transaction-correctness (lost update / non-atomic writes)**\n`db.commit()` fires after only the first UPDATE; the `user_profiles` UPDATE (lines 34–37) is never committed, and `close_db` closes the connection, discarding it — the client receives `{\"ok\": true}` while the `display_name` change is silently lost. The two writes also cannot succeed or fail together.\n\n```diff\n     db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n-    db.commit()\n     db.execute(\n         \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n         (payload.get(\"display_name\"), user_id),\n     )\n+    db.commit()\n     return jsonify({\"ok\": True})\n```\n\n### MEDIUM\n\n**app/routes.py:32 | 80 | input validation**\n`payload[\"email\"]` raises an unhandled `KeyError` (500) when the key is absent, with no error handler registered in `create_app`; symmetrically, `payload.get(\"display_name\")` silently overwrites the stored value with NULL when the key is omitted. Both branches are reachable from an unauthenticated POST.\n\n```diff\n+    if not isinstance(payload, dict) or not isinstance(payload.get(\"email\"), str):\n+        return jsonify({\"error\": \"email is required\"}), 400\n     db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n     db.execute(\n-        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n-        (payload.get(\"display_name\"), user_id),\n+        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\"\n+        if \"display_name\" in payload\n+        else \"SELECT 1\",\n+        (payload.get(\"display_name\"), user_id) if \"display_name\" in payload else (),\n     )\n```\n\n## Dropped candidates (below threshold 80)\n\n| Candidate | Score | Reason dropped |\n|---|---|---|\n| IDOR / credential-oracle in `update_profile` | 35 | Route is password-gated at routes.py:30; caller-supplied `user_id` is not an authorization bypass as claimed (weak enumeration/no rate limit noted, below threshold) |\n| `close_db` closes without commit/rollback | 55 | Real code smell but its concrete harm is already captured by the TXN-NONATOMIC finding; version-dependent consequence not independently provable |\n| `check_password_hash` on NULL hash | 28 | No schema evidence that `password_hash` can be NULL; speculative |\n\n## Caveats\n\n- **Shell/sandbox limitation:** every Bash invocation failed with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. Retried each helper once per the failure-recovery contract; second failure triggered the non-Bash fallback.\n- **Unavailable helper operations:** `scope.py` (scope resolved via Glob/Read/Grep fallback), `dedupe.py` (manual dedupe applied), `log.py` (no `AI_log.md` entry written), `stamp.py` (**the commit gate was NOT stamped** — do not treat any commit as gate-approved).\n- **Step D of the user's setup could not be executed:** `git init`, local git user config, `git add -A`, and the baseline commit (`baseline: user search and profile routes`) never ran, so `demo-app/` is not a git repository and no git history exists. The intended review target — the uncommitted edit to `app/routes.py` made after the baseline — was applied to the working tree (Step E) and is reflected in the reviewed file state, but **no git diff was available**, so `introduced_by_change` could not be computed and no finding is change-attributed.\n- **Report timestamp:** `date -u` was unavailable; the filename uses the known date (2026-12-13) with a `-fallback` suffix instead of HHMMSS.\n- **Completed:** full read of all 3 Python files by two specialist auditors and one adversarial verifier; evidence citations verified against real `path:line` locations. **Not completed:** git-diff attribution, dedupe script, changelog append, commit-gate stamp."
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/latest.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 14,
+            "costUsd": 0.34986599999999995,
+            "judgeCostUsd": 0,
+            "durationSeconds": 34,
+            "startedAt": "2026-12-13T12:33:15.682Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-kpqN1p/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/latest.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 1
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 1,
+    "overallScore": 1,
+    "overallPassRate": 1,
+    "meanDelta": 1
+  }
+}

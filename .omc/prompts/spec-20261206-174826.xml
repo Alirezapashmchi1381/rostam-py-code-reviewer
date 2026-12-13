@@ -1,0 +1,32 @@
+<omc_execution_spec>
+  <meta mode="direct" model="deepseek-v4-flash" max_read_lines="300" />
+  <objective>Stop transitive proximity chaining in scripts/dedupe.py so cluster membership is decided only against the cluster anchor line, and prove the fix with a new regression test, while updating the two stale status lines in docs/improvement.md.</objective>
+  <context_targets>
+    <target file="scripts/dedupe.py" lines="64-88" reason="dedupe() builds clusters; line 75 compares against all members via any(); replace with comparison against the first member's line (anchor) only." />
+    <target file="tests/test_dedupe.py" lines="13-29" reason="Reuse the _line() helper convention and existing proximity-boundary tests when adding the regression test." />
+    <target file="tests/test_dedupe.py" lines="72-80" reason="Insertion point for the new test test_no_transitive_line_chaining at end of file." />
+    <target file="docs/improvement.md" lines="1-10" reason="Line 3 holds the stale 'proposal document. Nothing below is implemented.' status line." />
+    <target file="docs/improvement.md" lines="60-66" reason="Lines 63-64 hold the stale 'No tests exist for any script' bullet that must reflect the tests/ pytest suite." />
+  </context_targets>
+  <agent_roster>
+    <agent id="oh-my-claudecode:executor" owns="scripts/dedupe.py,tests/test_dedupe.py,docs/improvement.md">Apply all three bounded edits: anchor-only proximity check, new regression test, doc status updates.</agent>
+    <agent id="oh-my-claudecode:verifier" owns="none">Run the verification_gate pytest command plus a stdin smoke check of dedupe.py; fail if exit code != 0.</agent>
+  </agent_roster>
+  <negative_constraints>
+    <rule>Do not read more than 300 lines per file; use the targeted line ranges above or grep.</rule>
+    <rule>Do not edit files outside owned paths in agent_roster; do not modify any other file in the repository.</rule>
+    <rule>Do not refactor unrelated functions, imports, or formatting in scripts/dedupe.py.</rule>
+    <rule>Preserve existing dedupe behavior exactly: file+category+normalized-snippet matching, CRITICAL &gt; HIGH &gt; MEDIUM severity selection, first-seen cluster output order, json.dumps(..., sort_keys=True), stderr warnings for malformed JSON lines.</rule>
+    <rule>The only proximity change: compare each candidate against the cluster's anchor line (line of its first member) with abs(anchor - line) &lt;= 3, never against later members.</rule>
+  </negative_constraints>
+  <execution_steps>
+    <step n="1" agent="oh-my-claudecode:executor">In scripts/dedupe.py dedupe() (lines 64-88), store the anchor line on each cluster when created and replace the line 75 any()-over-members proximity check with a comparison of the candidate's line to the anchor line only.</step>
+    <step n="2" agent="oh-my-claudecode:executor">In tests/test_dedupe.py, append test_no_transitive_line_chaining: three findings sharing file/category/normalized snippet at lines 10 (MEDIUM), 11 (CRITICAL), 14 (HIGH); assert dedupe returns 2 survivors, one CRITICAL and one HIGH, proving line 11 does not bridge lines 10 and 14.</step>
+    <step n="3" agent="oh-my-claudecode:executor">In docs/improvement.md, replace line 3's 'Status: proposal document. Nothing below is implemented.' with 'Status: Implemented (P1-P7). Verified with automated test suite.' and rewrite the lines 63-64 bullet stating no tests exist to reflect the tests/ pytest suite (50 tests after the new regression test).</step>
+    <step n="4" agent="oh-my-claudecode:verifier">Run verification_gate; also smoke-check scripts/dedupe.py via stdin with the 10/11/14 fixture and confirm 2 output lines; fail if any exit code != 0.</step>
+  </execution_steps>
+  <verification_gate>
+    <cmd>python3 -B -c "import sys, runpy, site; sp = site.getusersitepackages(); sys.path.append(sp); sys.argv = ['pytest', 'tests/', '-v']; runpy.run_module('pytest', run_name='__main__')"</cmd>
+    <cmd>printf '%s\n%s\n%s\n' '{"file":"a.py","line":10,"category":"c","severity":"MEDIUM","evidence":"x()"}' '{"file":"a.py","line":11,"category":"c","severity":"CRITICAL","evidence":"x()"}' '{"file":"a.py","line":14,"category":"c","severity":"HIGH","evidence":"x()"}' | python3 scripts/dedupe.py</cmd>
+  </verification_gate>
+</omc_execution_spec>

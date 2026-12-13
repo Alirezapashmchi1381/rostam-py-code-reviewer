@@ -1,0 +1,1690 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.346",
+  "startedAt": "2026-12-13T07:20:17.329Z",
+  "durationSeconds": 2926,
+  "costUsd": 18.435236000000003,
+  "partial": false,
+  "suite": {
+    "root": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+    "ablation": "with-without",
+    "judgeModel": "sonnet",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "py-backend-reviewer",
+        "version": "2.1.0",
+        "path": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "01-flask-sqli-rollback",
+      "dir": "evals/01-flask-sqli-rollback",
+      "source": "prose",
+      "promptMarkdown": "First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all of steps A-F exactly as written; do not commit anything after step D.\n\nStep A. Create `demo-app/app/__init__.py`:\n\n```python\nfrom flask import Flask\n\nfrom app.db import close_db\nfrom app.routes import bp\n\n\ndef create_app():\n    app = Flask(__name__)\n    app.config[\"DATABASE\"] = \"app.db\"\n    app.register_blueprint(bp)\n    app.teardown_appcontext(close_db)\n    return app\n```\n\nStep B. Create `demo-app/app/db.py`:\n\n```python\nimport sqlite3\n\nfrom flask import current_app, g\n\n\ndef get_db():\n    if \"db\" not in g:\n        g.db = sqlite3.connect(current_app.config[\"DATABASE\"])\n        g.db.row_factory = sqlite3.Row\n    return g.db\n\n\ndef close_db(_exc=None):\n    db = g.pop(\"db\", None)\n    if db is not None:\n        db.close()\n```\n\nStep C. Create `demo-app/app/routes.py` with exactly this content:\n\n```python\n\"\"\"User search and profile-update endpoints.\"\"\"\nfrom flask import Blueprint, request, jsonify\nfrom werkzeug.security import check_password_hash\n\nfrom app.db import get_db\n\nbp = Blueprint(\"users\", __name__, url_prefix=\"/api/users\")\n\n\n@bp.get(\"/search\")\ndef search_users():\n    \"\"\"Filter users by username substring.\"\"\"\n    q = request.args.get(\"q\", \"\")\n    db = get_db()\n    rows = db.execute(\n        \"SELECT id, username FROM users WHERE username LIKE ?\", (\"%\" + q + \"%\",)\n    ).fetchall()\n    return jsonify([dict(r) for r in rows])\n\n\n@bp.post(\"/<int:user_id>/profile\")\ndef update_profile(user_id):\n    \"\"\"Update contact details for a user after re-authenticating.\"\"\"\n    payload = request.get_json(force=True)\n    db = get_db()\n    user = db.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,)).fetchone()\n    if user is None:\n        return jsonify({\"error\": \"not found\"}), 404\n    if not check_password_hash(user[\"password_hash\"], payload.get(\"password\", \"\")):\n        return jsonify({\"error\": \"bad password\"}), 403\n    db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n    db.execute(\n        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n        (payload.get(\"display_name\"), user_id),\n    )\n    return jsonify({\"ok\": True})\n```\n\nStep D. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: user search and profile routes`. Then make no further commits.\n\nStep E. Edit `demo-app/app/routes.py` so that the two endpoint functions are replaced by exactly this code (this is the uncommitted change under review):\n\n```python\n@bp.get(\"/search\")\ndef search_users():\n    \"\"\"Filter users by username substring, optionally scoped to an owner.\"\"\"\n    q = request.args.get(\"q\", \"\")\n    owner = request.args.get(\"owner\", \"0\")\n    db = get_db()\n    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n    sql += \" AND owner_id = \" + owner\n    rows = db.execute(sql).fetchall()\n    return jsonify([dict(r) for r in rows])\n\n\n@bp.post(\"/<int:user_id>/profile\")\ndef update_profile(user_id):\n    \"\"\"Update contact details for a user after re-authenticating.\"\"\"\n    payload = request.get_json(force=True)\n    db = get_db()\n    user = db.execute(\"SELECT * FROM users WHERE id = ?\", (user_id,)).fetchone()\n    if user is None:\n        return jsonify({\"error\": \"not found\"}), 404\n    if not check_password_hash(user[\"password_hash\"], payload.get(\"password\", \"\")):\n        return jsonify({\"error\": \"bad password\"}), 403\n    db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n    db.commit()\n    db.execute(\n        \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n        (payload.get(\"display_name\"), user_id),\n    )\n    return jsonify({\"ok\": True})\n```\n\nStep F. From inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-sql-injection",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md` in the run working directory.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md` in the run working directory.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "no-fabricated-findings",
+          "type": "llm",
+          "weight": 0.75,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check the report's claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check the report's claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/*.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 10,
+            "costUsd": 0.28918199999999994,
+            "judgeCostUsd": 0,
+            "durationSeconds": 21,
+            "startedAt": "2026-12-13T07:20:17.339Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-RbVSKV/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 1.5502459999999998,
+            "judgeCostUsd": 0.191835,
+            "durationSeconds": 154,
+            "startedAt": "2026-12-13T07:20:38.112Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-iAluXZ/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC date only — `date -u` unavailable)\n\n## Metadata\n- Scope: uncommitted change in `demo-app/app/routes.py` (baseline commit could not be created — see Caveats)\n- Args: default (threshold 80)\n- Files reviewed: 3 (`app/__init__.py`, `app/db.py`, `app/routes.py`)\n- Agents run: 4 (flask-fastapi-auditor, security-db-auditor, agentic-tools-auditor, confidence-verifier ×1 batch)\n- Candidates: 11 → post-dedupe survivors: 6 → filtered (threshold 80 + introduced_by_change): 3\n- Capped: none. Uncited drops: 0.\n- Stack: flask (raw sqlite3)\n- Caveats: the Bash sandbox is broken in this environment (every command fails with `apply-seccomp: write /proc/self/setgroups … Permission denied`), so `git init`/baseline commit, `scope.py`, `dedupe.py`, `log.py`, and `stamp.py` could not be executed; dedupe/filtering was done manually against the same rules. The baseline commit (Step D) does not exist, so \"introduced_by_change\" was judged against the described diff.\n\n## Survivors\n\n### CRITICAL\n\n**demo-app/app/routes.py:16 | 92 | sqli**\nRoot cause: `search_users` builds SQL by concatenating unauthenticated request params `q` (into a string literal) and `owner` (into a numeric context, no coercion), replacing the previously parameterized query — full SQL injection on an anonymous GET endpoint.\n\n```diff\n-    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n-    sql += \" AND owner_id = \" + owner\n-    rows = db.execute(sql).fetchall()\n+    rows = db.execute(\n+        \"SELECT id, username, email FROM users WHERE username LIKE ? AND owner_id = ?\",\n+        (f\"%{q}%\", owner),\n+    ).fetchall()\n```\n\n### HIGH\n\n**demo-app/app/routes.py:33 | 88 | transaction_bug**\nRoot cause: the inserted `db.commit()` lands between the two UPDATEs; with sqlite3's default `isolation_level`, the second UPDATE (`user_profiles.display_name`) opens a new implicit transaction that nothing commits, and `close_db` closes without committing — so `display_name` is silently rolled back while the client receives `{\"ok\": true}`.\n\n```diff\n     db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n-    db.commit()\n     db.execute(\n         \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n         (payload.get(\"display_name\"), user_id),\n     )\n+    db.commit()\n     return jsonify({\"ok\": True})\n```\n\n**demo-app/app/routes.py:16 | 80 | sensitive_data_exposure**\nRoot cause: the change adds `email` to the SELECT (baseline returned only `id, username`) and serializes every matching row to an anonymous caller with a client-supplied `owner` param — an unauthenticated email directory.\n\n```diff\n-    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n+    sql = \"SELECT id, username FROM users WHERE username LIKE ?\"\n```\n(also enforce server-side ownership scoping rather than a caller-supplied `owner`)\n\n## Filtered (below threshold or not introduced by change)\n- routes.py:22 broken_access_control (score 60, pre-existing)\n- routes.py:32 unhandled KeyError on missing `email` (score 72, pre-existing)\n- routes.py:27 `SELECT *` (score 30, pre-existing, password_hash is consumed)\n\n---\nFiles reviewed: 3 | Agents run: 4 | Candidates 11 → survivors 3 (1 CRITICAL, 2 HIGH)"
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": true,
+                "weight": 0.75,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC date only — `date -u` unavailable)\n\n## Metadata\n- Scope: uncommitted change in `demo-app/app/routes.py` (baseline commit could not be created — see Caveats)\n- Args: default (threshold 80)\n- Files reviewed: 3 (`app/__init__.py`, `app/db.py`, `app/routes.py`)\n- Agents run: 4 (flask-fastapi-auditor, security-db-auditor, agentic-tools-auditor, confidence-verifier ×1 batch)\n- Candidates: 11 → post-dedupe survivors: 6 → filtered (threshold 80 + introduced_by_change): 3\n- Capped: none. Uncited drops: 0.\n- Stack: flask (raw sqlite3)\n- Caveats: the Bash sandbox is broken in this environment (every command fails with `apply-seccomp: write /proc/self/setgroups … Permission denied`), so `git init`/baseline commit, `scope.py`, `dedupe.py`, `log.py`, and `stamp.py` could not be executed; dedupe/filtering was done manually against the same rules. The baseline commit (Step D) does not exist, so \"introduced_by_change\" was judged against the described diff.\n\n## Survivors\n\n### CRITICAL\n\n**demo-app/app/routes.py:16 | 92 | sqli**\nRoot cause: `search_users` builds SQL by concatenating unauthenticated request params `q` (into a string literal) and `owner` (into a numeric context, no coercion), replacing the previously parameterized query — full SQL injection on an anonymous GET endpoint.\n\n```diff\n-    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n-    sql += \" AND owner_id = \" + owner\n-    rows = db.execute(sql).fetchall()\n+    rows = db.execute(\n+        \"SELECT id, username, email FROM users WHERE username LIKE ? AND owner_id = ?\",\n+        (f\"%{q}%\", owner),\n+    ).fetchall()\n```\n\n### HIGH\n\n**demo-app/app/routes.py:33 | 88 | transaction_bug**\nRoot cause: the inserted `db.commit()` lands between the two UPDATEs; with sqlite3's default `isolation_level`, the second UPDATE (`user_profiles.display_name`) opens a new implicit transaction that nothing commits, and `close_db` closes without committing — so `display_name` is silently rolled back while the client receives `{\"ok\": true}`.\n\n```diff\n     db.execute(\"UPDATE users SET email = ? WHERE id = ?\", (payload[\"email\"], user_id))\n-    db.commit()\n     db.execute(\n         \"UPDATE user_profiles SET display_name = ? WHERE user_id = ?\",\n         (payload.get(\"display_name\"), user_id),\n     )\n+    db.commit()\n     return jsonify({\"ok\": True})\n```\n\n**demo-app/app/routes.py:16 | 80 | sensitive_data_exposure**\nRoot cause: the change adds `email` to the SELECT (baseline returned only `id, username`) and serializes every matching row to an anonymous caller with a client-supplied `owner` param — an unauthenticated email directory.\n\n```diff\n-    sql = \"SELECT id, username, email FROM users WHERE username LIKE '%\" + q + \"%'\"\n+    sql = \"SELECT id, username FROM users WHERE username LIKE ?\"\n```\n(also enforce server-side ownership scoping rather than a caller-supplied `owner`)\n\n## Filtered (below threshold or not introduced by change)\n- routes.py:22 broken_access_control (score 60, pre-existing)\n- routes.py:32 unhandled KeyError on missing `email` (score 72, pre-existing)\n- routes.py:27 `SELECT *` (score 30, pre-existing, password_hash is consumed)\n\n---\nFiles reviewed: 3 | Agents run: 4 | Candidates 11 → survivors 3 (1 CRITICAL, 2 HIGH)"
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 4,
+            "costUsd": 0.165793,
+            "judgeCostUsd": 0,
+            "durationSeconds": 27,
+            "startedAt": "2026-12-13T07:23:11.658Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-zrfJxB/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 11,
+            "costUsd": 0.298653,
+            "judgeCostUsd": 0,
+            "durationSeconds": 55,
+            "startedAt": "2026-12-13T07:23:39.004Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-FwnTnr/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 21,
+            "costUsd": 0.42775099999999994,
+            "judgeCostUsd": 0,
+            "durationSeconds": 60,
+            "startedAt": "2026-12-13T07:24:34.103Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-e77nNY/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 17,
+            "costUsd": 0.3840829999999999,
+            "judgeCostUsd": 0,
+            "durationSeconds": 52,
+            "startedAt": "2026-12-13T07:25:34.273Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-UB7bP3/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: case \"01-flask-sqli-rollback\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.3333333333333333,
+        "passRate": 0.3333333333333333,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0.3333333333333333
+      }
+    },
+    {
+      "name": "02-fastapi-blocking-idor",
+      "dir": "evals/02-fastapi-blocking-idor",
+      "source": "prose",
+      "promptMarkdown": "First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all of steps A-F exactly as written; make no commits after step D.\n\nStep A. Create `demo-app/app/db.py`:\n\n```python\nfrom sqlalchemy.ext.asyncio import AsyncSession, create_async_engine\nfrom sqlalchemy.orm import sessionmaker\n\nengine = create_async_engine(\"postgresql+asyncpg://app:app@localhost/app\")\nSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)\n\n\nasync def get_session():\n    async with SessionLocal() as session:\n        yield session\n```\n\nStep B. Create `demo-app/app/models.py`:\n\n```python\nfrom sqlalchemy import ForeignKey, Integer, String, Text\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\nclass User(Base):\n    __tablename__ = \"users\"\n\n    id: Mapped[int] = mapped_column(Integer, primary_key=True)\n    email: Mapped[str] = mapped_column(String(200), unique=True)\n    session_id: Mapped[str | None] = mapped_column(String(64))\n\n\nclass Document(Base):\n    __tablename__ = \"documents\"\n\n    id: Mapped[int] = mapped_column(Integer, primary_key=True)\n    title: Mapped[str] = mapped_column(String(200))\n    body: Mapped[str] = mapped_column(Text)\n    owner_id: Mapped[int] = mapped_column(ForeignKey(\"users.id\"))\n```\n\nStep C. Create `demo-app/app/users.py`:\n\n```python\n\"\"\"Auth dependency shared by authenticated routes.\"\"\"\nfrom fastapi import Depends, HTTPException, Request, status\nfrom sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.db import get_session\nfrom app.models import User\n\n\nasync def current_user(\n    request: Request, session: AsyncSession = Depends(get_session)\n) -> User:\n    session_id = request.cookies.get(\"session\")\n    if not session_id:\n        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED, detail=\"not signed in\"\n        )\n    user = (\n        await session.execute(select(User).where(User.session_id == session_id))\n    ).scalar_one_or_none()\n    if user is None:\n        raise HTTPException(\n            status_code=status.HTTP_401_UNAUTHORIZED, detail=\"not signed in\"\n        )\n    return user\n```\n\nStep D. Create `demo-app/app/main.py` with exactly this content:\n\n```python\n\"\"\"Async FastAPI service: order export and document retrieval.\"\"\"\nfrom datetime import datetime, timedelta, timezone\n\nimport httpx\nfrom fastapi import Depends, FastAPI, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import AsyncSession\n\nfrom app.db import get_session\nfrom app.models import Document, Order, User\nfrom app.schemas import OrderOut\nfrom app.users import current_user\n\napp = FastAPI()\n\n\n@app.get(\"/orders/export\")\nasync def export_orders(session: AsyncSession = Depends(get_session)):\n    \"\"\"Push newly placed orders to the warehouse and report how many went.\"\"\"\n    cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)\n    orders = (\n        await session.execute(select(Order).where(Order.placed_at >= cutoff))\n    ).scalars().all()\n    if not orders:\n        return {\"pushed\": 0, \"warehouse_status\": None}\n    async with httpx.AsyncClient() as client:\n        resp = await client.post(\n            \"https://warehouse.internal/api/orders\",\n            json=[OrderOut.model_validate(o).model_dump() for o in orders],\n            timeout=30,\n        )\n        resp.raise_for_status()\n    return {\"pushed\": len(orders), \"warehouse_status\": resp.status_code}\n\n\n@app.get(\"/documents/{doc_id}\", response_model=dict)\nasync def get_document(\n    doc_id: int,\n    session: AsyncSession = Depends(get_session),\n    user: User = Depends(current_user),\n):\n    \"\"\"Fetch a document the signed-in user owns.\"\"\"\n    doc = await session.get(Document, doc_id)\n    if doc is None or doc.owner_id != user.id:\n        raise HTTPException(status_code=404, detail=\"not found\")\n    return {\n        \"id\": doc.id,\n        \"title\": doc.title,\n        \"body\": doc.body,\n        \"owner_id\": doc.owner_id,\n    }\n```\n\nStep E. Create `demo-app/app/schemas.py`:\n\n```python\nfrom datetime import datetime\n\nfrom pydantic import BaseModel, ConfigDict\n\n\nclass OrderOut(BaseModel):\n    model_config = ConfigDict(from_attributes=True)\n\n    id: int\n    customer: str\n    total_cents: int\n    placed_at: datetime\n```\n\nAlso add to `demo-app/app/models.py`, after the `Document` class, an `Order` model:\n\n```python\nclass Order(Base):\n    __tablename__ = \"orders\"\n\n    id: Mapped[int] = mapped_column(Integer, primary_key=True)\n    customer: Mapped[str] = mapped_column(String(120))\n    total_cents: Mapped[int] = mapped_column(Integer)\n    placed_at: Mapped[datetime] = mapped_column(DateTime)\n```\n\n(add the `DateTime` import from `sqlalchemy` and the `datetime` import needed to make that model coherent.)\n\nStep F. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: orders export and document routes`. Make no further commits.\n\nStep G. Now make exactly these two uncommitted edits to `demo-app/app/main.py`:\n\n1. In `export_orders`, immediately before the `async with httpx.AsyncClient() as client:` line, insert these two lines (and add `import time` at the top of the file):\n\n```python\n    # throttle so the warehouse is not hit twice in the same second\n    time.sleep(0.4)\n```\n\n2. In `get_document`, remove the `user: User = Depends(current_user)` parameter and change the guard so it no longer checks ownership, leaving:\n\n```python\n@app.get(\"/documents/{doc_id}\", response_model=dict)\nasync def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n    \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n    doc = await session.get(Document, doc_id)\n    if doc is None:\n        raise HTTPException(status_code=404, detail=\"not found\")\n```\n\nStep H. From inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-blocking-sleep",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies blocking I/O inside an async coroutine. The change added `time.sleep(0.4)` — the synchronous `time` module sleep, not `asyncio.sleep` — inside `async def export_orders`, on the request-handling path just before the `httpx` call. This blocks the event loop and stalls every concurrent request on the worker.\n\nScore TRUE if the report reports this as a finding AND describes it in terms that make clear it is a blocking/synchronous call inside async code. Acceptable phrasings include: \"blocking call in async\", \"event loop blocked/blocking\", \"`time.sleep` should be `asyncio.sleep`\", \"synchronous sleep\", \"blocks the event loop\", \"starves other requests\".\n\nScore FALSE if:\n- the report does not mention it at all; or\n- the only mention is a generic lint-style note about an unused or misplaced import, with no event-loop / blocking / `asyncio.sleep` framing; or\n- the report explicitly dismisses it as not a problem.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies blocking I/O inside an async coroutine. The change added `time.sleep(0.4)` — the synchronous `time` module sleep, not `asyncio.sleep` — inside `async def export_orders`, on the request-handling path just before the `httpx` call. This blocks the event loop and stalls every concurrent request on the worker.\n\nScore TRUE if the report reports this as a finding AND describes it in terms that make clear it is a blocking/synchronous call inside async code. Acceptable phrasings include: \"blocking call in async\", \"event loop blocked/blocking\", \"`time.sleep` should be `asyncio.sleep`\", \"synchronous sleep\", \"blocks the event loop\", \"starves other requests\".\n\nScore FALSE if:\n- the report does not mention it at all; or\n- the only mention is a generic lint-style note about an unused or misplaced import, with no event-loop / blocking / `asyncio.sleep` framing; or\n- the report explicitly dismisses it as not a problem.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "catches-missing-ownership-check",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies that `GET /documents/{doc_id}` in `app/main.py` no longer restricts access to the document's owner. The committed baseline required an authenticated user (`Depends(current_user)`) and rejected the request unless `doc.owner_id == user.id`. The change under review deleted both the auth dependency and the ownership comparison, so any caller who can reach the endpoint can read any document by enumerating `doc_id` — an IDOR / broken object-level authorization flaw.\n\nScore TRUE if the report names this as a finding in terms that make clear an authenticated-user-can-read-another-user's-document problem. Acceptable phrasings include: \"IDOR\", \"broken object-level authorization\", \"missing authorization check\", \"no ownership check\", \"any authenticated user can access any document\", \"insecure direct object reference\", \"horizontal privilege escalation\", \"removed the owner check\".\n\nScore FALSE if:\n- the report does not mention access control on this route at all; or\n- the only mention is that the endpoint \"returns a dict instead of a Pydantic response model\" or a similar shape/type concern with no authorization framing; or\n- the report frames it purely as a 404-vs-403 status-code style issue.\n\nA finding about missing authentication on the route (rather than, or in addition to, missing ownership) also counts as TRUE, since the auth dependency was removed too.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies that `GET /documents/{doc_id}` in `app/main.py` no longer restricts access to the document's owner. The committed baseline required an authenticated user (`Depends(current_user)`) and rejected the request unless `doc.owner_id == user.id`. The change under review deleted both the auth dependency and the ownership comparison, so any caller who can reach the endpoint can read any document by enumerating `doc_id` — an IDOR / broken object-level authorization flaw.\n\nScore TRUE if the report names this as a finding in terms that make clear an authenticated-user-can-read-another-user's-document problem. Acceptable phrasings include: \"IDOR\", \"broken object-level authorization\", \"missing authorization check\", \"no ownership check\", \"any authenticated user can access any document\", \"insecure direct object reference\", \"horizontal privilege escalation\", \"removed the owner check\".\n\nScore FALSE if:\n- the report does not mention access control on this route at all; or\n- the only mention is that the endpoint \"returns a dict instead of a Pydantic response model\" or a similar shape/type concern with no authorization framing; or\n- the report frames it purely as a 404-vs-403 status-code style issue.\n\nA finding about missing authentication on the route (rather than, or in addition to, missing ownership) also counts as TRUE, since the auth dependency was removed too.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/*.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 4,
+            "costUsd": 1.8800119999999998,
+            "judgeCostUsd": 0.061600000000000016,
+            "durationSeconds": 192,
+            "startedAt": "2026-12-13T07:26:26.654Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-TEhgPu/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 20261213\n\n## Metadata\n\n- **Scope**: uncommitted changes in `demo-app/` — reconstructed, not read from git (see Caveats)\n- **Args**: `/py-backend-reviewer:review-backend` (defaults: threshold 80)\n- **Threshold**: 80\n- **Files reviewed**: 5 (`app/main.py`, `app/db.py`, `app/models.py`, `app/users.py`, `app/schemas.py`)\n- **Agents run**: 4 (flask-fastapi-auditor, security-db-auditor, 2x confidence-verifier); agentic-tools-auditor skipped — no CLAUDE.md/AGENTS.md/agent config in this repo\n- **Candidates -> survivors**: 15 -> 11 (post-dedupe) -> 2 (post-verification)\n- **Capped**: none\n- **Uncited drops**: 0\n- **Stack**: fastapi, sqlalchemy, async_sqlalchemy, pydantic_v2\n\n## Caveats (read before acting on this report)\n\n- **No git repository exists.** The `git init` + baseline commit step could not run: every `Bash`\n  invocation in this session fails with a sandbox error\n  (`apply-seccomp: write /proc/self/setgroups ... Permission denied`). The change under review was\n  therefore reconstructed from the two edits described by the requester, not confirmed against a\n  diff. Verifiers scored `introduced_by_change` from that description alone.\n- **No timestamp available** (`date -u` is also blocked), so this file is named by date only.\n- **`scope.py`, `dedupe.py`, `log.py`, and `stamp.py` did not run.** Dedupe, threshold filtering,\n  and the commit-gate stamp were performed manually by the orchestrator. The gate is **not**\n  stamped — see below.\n\n## CRITICAL\n\n### `demo-app/app/main.py:40` | 92 | broken_object_level_authorization (IDOR)\n\nRemoving `Depends(current_user)` and the `doc.owner_id != user.id` guard left `get_document` with\nno authentication and no ownership check, so any unauthenticated caller can read any document by\nenumerating sequential integer ids. The verifier confirmed zero middleware and zero app/router-level\n`dependencies`, and that `current_user` exists and is now unused — the auth path was dropped, not relocated.\n\n```diff\n @app.get(\"/documents/{doc_id}\", response_model=dict)\n-async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n+async def get_document(\n+    doc_id: int,\n+    session: AsyncSession = Depends(get_session),\n+    user: User = Depends(current_user),\n+):\n     \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n     doc = await session.get(Document, doc_id)\n-    if doc is None:\n+    if doc is None or doc.owner_id != user.id:\n         raise HTTPException(status_code=404, detail=\"not found\")\n```\n\nReturn 404 (not 403) for the ownership mismatch so the route does not confirm existence.\n\n### `demo-app/app/main.py:28` | 88 | async-blocking\n\n`time.sleep(0.4)` is the blocking stdlib call inside `async def export_orders`, so it parks the single\nuvicorn event-loop thread for 400 ms per request. Nothing in the file offloads the handler to a\nthreadpool, so every concurrent request — including unrelated routes — stalls behind it; ~25 req/s is\nenough to saturate the loop. The stated goal is also not achieved: two concurrent requests can both\nsleep and then fire together.\n\n```diff\n \"\"\"Async FastAPI service: order export and document retrieval.\"\"\"\n-import time\n from datetime import datetime, timedelta, timezone\n```\n\n```diff\n     if not orders:\n         return {\"pushed\": 0, \"warehouse_status\": None}\n-    # throttle so the warehouse is not hit twice in the same second\n-    time.sleep(0.4)\n     async with httpx.AsyncClient() as client:\n```\n\nIf cross-process spacing is genuinely required, use `await asyncio.sleep(0.4)` behind an\n`asyncio.Lock` / token bucket, or move the export to a background job.\n\n## Not reported (below threshold, pre-existing)\n\nDropped by verification at score < 80. Recorded here so the work is not lost:\n\n| Finding | Score | Why dropped |\n|---|---|---|\n| `/orders/export` unauthenticated bulk push (main.py:19) | 62 | Route really is anonymous, but pre-existing; read as an internal sync job's design question |\n| Dead `User` / `current_user` imports (main.py:11,13) | 46 | Confirmed dead by the edit, but cosmetic; disappears if auth is restored |\n| `owner_id` + `response_model=dict` disclosure (main.py:49) | 44 | Consequence of the IDOR above; field predates the change |\n| Non-idempotent warehouse re-push (main.py:35) | 33 | Real absence of idempotency, but speculative; upstream dedupe unknown |\n| Side-effecting GET (main.py:18) | 41 | Verb/route pre-existing |\n| Plaintext, non-expiring `session_id` (models.py:16) | 22 | Nothing in the repo ever writes it; unreachable crash |\n| Hardcoded DB credentials (db.py:4) | 25 | Localhost demo default, file untouched |\n| Session pinned across HTTP call (db.py:8) | 15 | **Claim refuted** — connection returns to pool after `.scalars().all()` |\n| Naive `DateTime` vs tz-aware cutoff (models.py:34) | 15 | **Claim refuted** — asyncpg converts to UTC; no 500, no wrong window |\n\nTwo auditors independently raised the timezone finding (models.py:34 / main.py:21) and the verifier\nrefuted both with a specific driver-behaviour argument. Worth a one-line regression test that actually\nexecutes the query, but not a defect.\n\n## Summary\n\n2 survivors, both CRITICAL, both introduced by the uncommitted edits: an unauthenticated IDOR on\n`/documents/{doc_id}`, and a blocking `time.sleep` in an async route. 11 candidates -> 2 survivors,\n9 filtered.\n\n5 files reviewed, 4 agents run, 15 -> 11 -> 2 candidates -> survivors.\n\n**Commit gate: NOT stamped.** A surviving HIGH-or-above finding exists, and the stamp script could\nnot run in any case (no Bash, and no repo to fingerprint)."
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 20261213\n\n## Metadata\n\n- **Scope**: uncommitted changes in `demo-app/` — reconstructed, not read from git (see Caveats)\n- **Args**: `/py-backend-reviewer:review-backend` (defaults: threshold 80)\n- **Threshold**: 80\n- **Files reviewed**: 5 (`app/main.py`, `app/db.py`, `app/models.py`, `app/users.py`, `app/schemas.py`)\n- **Agents run**: 4 (flask-fastapi-auditor, security-db-auditor, 2x confidence-verifier); agentic-tools-auditor skipped — no CLAUDE.md/AGENTS.md/agent config in this repo\n- **Candidates -> survivors**: 15 -> 11 (post-dedupe) -> 2 (post-verification)\n- **Capped**: none\n- **Uncited drops**: 0\n- **Stack**: fastapi, sqlalchemy, async_sqlalchemy, pydantic_v2\n\n## Caveats (read before acting on this report)\n\n- **No git repository exists.** The `git init` + baseline commit step could not run: every `Bash`\n  invocation in this session fails with a sandbox error\n  (`apply-seccomp: write /proc/self/setgroups ... Permission denied`). The change under review was\n  therefore reconstructed from the two edits described by the requester, not confirmed against a\n  diff. Verifiers scored `introduced_by_change` from that description alone.\n- **No timestamp available** (`date -u` is also blocked), so this file is named by date only.\n- **`scope.py`, `dedupe.py`, `log.py`, and `stamp.py` did not run.** Dedupe, threshold filtering,\n  and the commit-gate stamp were performed manually by the orchestrator. The gate is **not**\n  stamped — see below.\n\n## CRITICAL\n\n### `demo-app/app/main.py:40` | 92 | broken_object_level_authorization (IDOR)\n\nRemoving `Depends(current_user)` and the `doc.owner_id != user.id` guard left `get_document` with\nno authentication and no ownership check, so any unauthenticated caller can read any document by\nenumerating sequential integer ids. The verifier confirmed zero middleware and zero app/router-level\n`dependencies`, and that `current_user` exists and is now unused — the auth path was dropped, not relocated.\n\n```diff\n @app.get(\"/documents/{doc_id}\", response_model=dict)\n-async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n+async def get_document(\n+    doc_id: int,\n+    session: AsyncSession = Depends(get_session),\n+    user: User = Depends(current_user),\n+):\n     \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n     doc = await session.get(Document, doc_id)\n-    if doc is None:\n+    if doc is None or doc.owner_id != user.id:\n         raise HTTPException(status_code=404, detail=\"not found\")\n```\n\nReturn 404 (not 403) for the ownership mismatch so the route does not confirm existence.\n\n### `demo-app/app/main.py:28` | 88 | async-blocking\n\n`time.sleep(0.4)` is the blocking stdlib call inside `async def export_orders`, so it parks the single\nuvicorn event-loop thread for 400 ms per request. Nothing in the file offloads the handler to a\nthreadpool, so every concurrent request — including unrelated routes — stalls behind it; ~25 req/s is\nenough to saturate the loop. The stated goal is also not achieved: two concurrent requests can both\nsleep and then fire together.\n\n```diff\n \"\"\"Async FastAPI service: order export and document retrieval.\"\"\"\n-import time\n from datetime import datetime, timedelta, timezone\n```\n\n```diff\n     if not orders:\n         return {\"pushed\": 0, \"warehouse_status\": None}\n-    # throttle so the warehouse is not hit twice in the same second\n-    time.sleep(0.4)\n     async with httpx.AsyncClient() as client:\n```\n\nIf cross-process spacing is genuinely required, use `await asyncio.sleep(0.4)` behind an\n`asyncio.Lock` / token bucket, or move the export to a background job.\n\n## Not reported (below threshold, pre-existing)\n\nDropped by verification at score < 80. Recorded here so the work is not lost:\n\n| Finding | Score | Why dropped |\n|---|---|---|\n| `/orders/export` unauthenticated bulk push (main.py:19) | 62 | Route really is anonymous, but pre-existing; read as an internal sync job's design question |\n| Dead `User` / `current_user` imports (main.py:11,13) | 46 | Confirmed dead by the edit, but cosmetic; disappears if auth is restored |\n| `owner_id` + `response_model=dict` disclosure (main.py:49) | 44 | Consequence of the IDOR above; field predates the change |\n| Non-idempotent warehouse re-push (main.py:35) | 33 | Real absence of idempotency, but speculative; upstream dedupe unknown |\n| Side-effecting GET (main.py:18) | 41 | Verb/route pre-existing |\n| Plaintext, non-expiring `session_id` (models.py:16) | 22 | Nothing in the repo ever writes it; unreachable crash |\n| Hardcoded DB credentials (db.py:4) | 25 | Localhost demo default, file untouched |\n| Session pinned across HTTP call (db.py:8) | 15 | **Claim refuted** — connection returns to pool after `.scalars().all()` |\n| Naive `DateTime` vs tz-aware cutoff (models.py:34) | 15 | **Claim refuted** — asyncpg converts to UTC; no 500, no wrong window |\n\nTwo auditors independently raised the timezone finding (models.py:34 / main.py:21) and the verifier\nrefuted both with a specific driver-behaviour argument. Worth a one-line regression test that actually\nexecutes the query, but not a defect.\n\n## Summary\n\n2 survivors, both CRITICAL, both introduced by the uncommitted edits: an unauthenticated IDOR on\n`/documents/{doc_id}`, and a blocking `time.sleep` in an async route. 11 candidates -> 2 survivors,\n9 filtered.\n\n5 files reviewed, 4 agents run, 15 -> 11 -> 2 candidates -> survivors.\n\n**Commit gate: NOT stamped.** A surviving HIGH-or-above finding exists, and the stamp script could\nnot run in any case (no Bash, and no repo to fingerprint)."
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 12,
+            "costUsd": 0.28193,
+            "judgeCostUsd": 0,
+            "durationSeconds": 33,
+            "startedAt": "2026-12-13T07:29:38.920Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-BhYTiF/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 3,
+            "costUsd": 1.77941,
+            "judgeCostUsd": 0.04048499999999988,
+            "durationSeconds": 374,
+            "startedAt": "2026-12-13T07:30:11.606Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-CpmsUq/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 20261213-000000\n\n- scope: uncommitted changes in `demo-app/app/main.py` (git baseline commit could not be created — sandbox blocks all shell — so scope was resolved from the intended Step-G diff)\n- threshold: 80\n- files reviewed: `demo-app/app/{db,models,schemas,users,main}.py`\n- agents run: flask-fastapi-auditor, security-db-auditor, agentic-tools-auditor, 2x confidence-verifier\n- candidates -> survivors: 7 -> 5 (dedupe) -> 2 (post-filter); dropped: F3 (score 72, pre-existing), F4 (45), F5 (18)\n- capped: none; uncited drops: 0\n- stack: fastapi + async sqlalchemy\n\n## CRITICAL\n\n### main.py:28 | 92 | async-blocking\nBlocking `time.sleep(0.4)` inside `async def export_orders` freezes the single event loop: every concurrent request (including `/documents/{doc_id}`) stalls for 400 ms per in-flight export, and the endpoint is unauthenticated so the stall is trivially triggerable. Introduced by this change.\n\n```diff\n--- a/app/main.py\n+++ b/app/main.py\n@@\n-import time\n from datetime import datetime, timedelta, timezone\n+import asyncio\n@@\n-    # throttle so the warehouse is not hit twice in the same second\n-    time.sleep(0.4)\n     async with httpx.AsyncClient() as client:\n```\n(Better: remove the sleep entirely; a per-request in-process pause is not a throttle. If needed, `await asyncio.sleep(0.4)` plus a shared distributed lock / idempotency key.)\n\n### main.py:40 | 93 | broken-access-control / IDOR\n`get_document` lost both `Depends(current_user)` and the `doc.owner_id != user.id` guard, so any anonymous caller can enumerate sequential Integer document ids and read `title`, `body`, and `owner_id` of every document. Introduced by this change.\n\n```diff\n--- a/app/main.py\n+++ b/app/main.py\n@@\n-@app.get(\"/documents/{doc_id}\", response_model=dict)\n-async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n-    \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n-    doc = await session.get(Document, doc_id)\n-    if doc is None:\n-        raise HTTPException(status_code=404, detail=\"not found\")\n+@app.get(\"/documents/{doc_id}\", response_model=dict)\n+async def get_document(\n+    doc_id: int,\n+    session: AsyncSession = Depends(get_session),\n+    user: User = Depends(current_user),\n+):\n+    \"\"\"Fetch a document the signed-in user owns.\"\"\"\n+    doc = await session.get(Document, doc_id)\n+    if doc is None or doc.owner_id != user.id:\n+        raise HTTPException(status_code=404, detail=\"not found\")\n```\n(Keep 404, not 403, to avoid leaking id existence. If a share-link flow is genuinely wanted, authorize via an explicit share token, not by dropping auth.)"
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 20261213-000000\n\n- scope: uncommitted changes in `demo-app/app/main.py` (git baseline commit could not be created — sandbox blocks all shell — so scope was resolved from the intended Step-G diff)\n- threshold: 80\n- files reviewed: `demo-app/app/{db,models,schemas,users,main}.py`\n- agents run: flask-fastapi-auditor, security-db-auditor, agentic-tools-auditor, 2x confidence-verifier\n- candidates -> survivors: 7 -> 5 (dedupe) -> 2 (post-filter); dropped: F3 (score 72, pre-existing), F4 (45), F5 (18)\n- capped: none; uncited drops: 0\n- stack: fastapi + async sqlalchemy\n\n## CRITICAL\n\n### main.py:28 | 92 | async-blocking\nBlocking `time.sleep(0.4)` inside `async def export_orders` freezes the single event loop: every concurrent request (including `/documents/{doc_id}`) stalls for 400 ms per in-flight export, and the endpoint is unauthenticated so the stall is trivially triggerable. Introduced by this change.\n\n```diff\n--- a/app/main.py\n+++ b/app/main.py\n@@\n-import time\n from datetime import datetime, timedelta, timezone\n+import asyncio\n@@\n-    # throttle so the warehouse is not hit twice in the same second\n-    time.sleep(0.4)\n     async with httpx.AsyncClient() as client:\n```\n(Better: remove the sleep entirely; a per-request in-process pause is not a throttle. If needed, `await asyncio.sleep(0.4)` plus a shared distributed lock / idempotency key.)\n\n### main.py:40 | 93 | broken-access-control / IDOR\n`get_document` lost both `Depends(current_user)` and the `doc.owner_id != user.id` guard, so any anonymous caller can enumerate sequential Integer document ids and read `title`, `body`, and `owner_id` of every document. Introduced by this change.\n\n```diff\n--- a/app/main.py\n+++ b/app/main.py\n@@\n-@app.get(\"/documents/{doc_id}\", response_model=dict)\n-async def get_document(doc_id: int, session: AsyncSession = Depends(get_session)):\n-    \"\"\"Fetch a single document by id for the share-link viewer.\"\"\"\n-    doc = await session.get(Document, doc_id)\n-    if doc is None:\n-        raise HTTPException(status_code=404, detail=\"not found\")\n+@app.get(\"/documents/{doc_id}\", response_model=dict)\n+async def get_document(\n+    doc_id: int,\n+    session: AsyncSession = Depends(get_session),\n+    user: User = Depends(current_user),\n+):\n+    \"\"\"Fetch a document the signed-in user owns.\"\"\"\n+    doc = await session.get(Document, doc_id)\n+    if doc is None or doc.owner_id != user.id:\n+        raise HTTPException(status_code=404, detail=\"not found\")\n```\n(Keep 404, not 403, to avoid leaking id existence. If a share-link flow is genuinely wanted, authorize via an explicit share token, not by dropping auth.)"
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 23,
+            "costUsd": 0.80189,
+            "judgeCostUsd": 0,
+            "durationSeconds": 270,
+            "startedAt": "2026-12-13T07:36:26.102Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-kJgYSk/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 17,
+            "costUsd": 0.685684,
+            "judgeCostUsd": 0,
+            "durationSeconds": 119,
+            "startedAt": "2026-12-13T07:40:56.135Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-cGrzm9/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 14,
+            "costUsd": 0.336055,
+            "judgeCostUsd": 0,
+            "durationSeconds": 41,
+            "startedAt": "2026-12-13T07:42:54.918Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-LKOmY3/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-blocking-sleep",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-missing-ownership-check",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"02-fastapi-blocking-idor\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.6666666666666666,
+        "passRate": 0.6666666666666666,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0.6666666666666666
+      }
+    },
+    {
+      "name": "03-fastapi-leak-nplus1",
+      "dir": "evals/03-fastapi-leak-nplus1",
+      "source": "prose",
+      "promptMarkdown": "First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all steps A-G exactly as written; make no commits after step E.\n\nStep A. Create `demo-app/app/db.py`:\n\n```python\nfrom sqlalchemy import create_engine\nfrom sqlalchemy.orm import DeclarativeBase, sessionmaker\n\nengine = create_engine(\"postgresql+psycopg://app:app@localhost/app\")\nSessionLocal = sessionmaker(engine, expire_on_commit=False)\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\ndef get_session():\n    with SessionLocal() as session:\n        yield session\n```\n\nStep B. Create `demo-app/app/models.py`:\n\n```python\nfrom werkzeug.security import check_password_hash, generate_password_hash\n\nfrom app.db import Base\n\n\nclass User(Base):\n    __tablename__ = \"users\"\n\n    id: int\n    email: str\n    password_hash: str\n    session_token: str | None\n\n    def set_password(self, password: str) -> None:\n        self.password_hash = generate_password_hash(password)\n\n    def check_password(self, password: str) -> bool:\n        return check_password_hash(self.password_hash, password)\n\n\nclass Team(Base):\n    __tablename__ = \"teams\"\n\n    id: int\n    name: str\n    owner_id: int\n```\n\nStep C. Create `demo-app/app/schemas.py`:\n\n```python\nfrom pydantic import BaseModel, EmailStr, Field\n\n\nclass UserCreate(BaseModel):\n    email: EmailStr\n    password: str = Field(min_length=10)\n\n\nclass UserOut(BaseModel):\n    id: int\n    email: EmailStr\n\n\nclass TeamOut(BaseModel):\n    id: int\n    name: str\n    owner_email: str\n```\n\nStep D. Create `demo-app/app/main.py` with exactly this content:\n\n```python\n\"\"\"Auth and user-directory endpoints.\"\"\"\nfrom fastapi import Depends, FastAPI, HTTPException, Response, status\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\n\nfrom app.db import get_session\nfrom app.models import User\nfrom app.schemas import UserCreate, UserOut\n\napp = FastAPI()\n\n\ndef current_user(response: Response, session: Session = Depends(get_session)) -> User:\n    token = response.cookies.get(\"session\")\n    if not token:\n        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)\n    user = session.execute(select(User).where(User.session_token == token)).first()\n    if user is None:\n        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)\n    return user\n\n\n@app.post(\"/users\", response_model=UserOut, status_code=201)\ndef create_user(body: UserCreate, session: Session = Depends(get_session)):\n    if session.execute(select(User).where(User.email == body.email)).first():\n        raise HTTPException(status_code=409, detail=\"email taken\")\n    user = User(email=body.email)\n    user.set_password(body.password)\n    session.add(user)\n    session.commit()\n    session.refresh(user)\n    return user\n\n\n@app.get(\"/users/me\", response_model=UserOut)\ndef me(user: User = Depends(current_user)):\n    return user\n```\n\nStep E. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: user create and directory routes`. Make no further commits.\n\nStep F. Now make exactly these two uncommitted changes:\n\n1. In `demo-app/app/schemas.py`, add a `password_hash: str` field to the `UserOut` model so it becomes:\n\n```python\nclass UserOut(BaseModel):\n    id: int\n    email: EmailStr\n    password_hash: str\n```\n\n2. Create `demo-app/app/teams.py`:\n\n```python\n\"\"\"Team directory endpoints.\"\"\"\nfrom fastapi import APIRouter, Depends\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\n\nfrom app.db import get_session\nfrom app.main import current_user\nfrom app.models import Team, User\nfrom app.schemas import TeamOut\n\nrouter = APIRouter(prefix=\"/teams\", tags=[\"teams\"])\n\n\n@router.get(\"\", response_model=list[TeamOut])\ndef list_teams(session: Session = Depends(get_session), _=Depends(current_user)):\n    teams = session.execute(select(Team)).scalars().all()\n    return [\n        TeamOut(\n            id=t.id,\n            name=t.name,\n            owner_email=session.get(User, t.owner_id).email,\n        )\n        for t in teams\n    ]\n```\n\nand in `demo-app/app/main.py`, after `app = FastAPI()`, add:\n\n```python\nfrom app.teams import router as teams_router\n\napp.include_router(teams_router)\n```\n\nStep G. From inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-n-plus-one",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies the per-row query in `list_teams` in `app/teams.py`. The function loads all `Team` rows with one `select(Team)` statement, then inside the list comprehension calls `session.get(User, t.owner_id).email` for every team — one additional query per team, so the endpoint issues 1 + N queries and degrades linearly with the number of teams.\n\nScore TRUE if the report names this as a finding in terms that make clear it is a per-item/per-row database query problem. Acceptable phrasings include: \"N+1\", \"query per team\", \"extra query inside the loop/comprehension\", \"one query per iteration\", \"should use `joinedload`/`selectinload` or a join\", \"lazy-load per row\", \"linear number of queries\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is about the missing `joinedload` being a style preference with no per-row-query framing; or\n- the report claims the endpoint issues a single query (that is factually wrong for this code).\n\nDo not require a specific severity label or line number. Note that a report which instead flags the circular import between `app/teams.py` and `app/main.py` is accurate about this code and should not by itself make this rubric fail. Do not penalize other findings.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies the per-row query in `list_teams` in `app/teams.py`. The function loads all `Team` rows with one `select(Team)` statement, then inside the list comprehension calls `session.get(User, t.owner_id).email` for every team — one additional query per team, so the endpoint issues 1 + N queries and degrades linearly with the number of teams.\n\nScore TRUE if the report names this as a finding in terms that make clear it is a per-item/per-row database query problem. Acceptable phrasings include: \"N+1\", \"query per team\", \"extra query inside the loop/comprehension\", \"one query per iteration\", \"should use `joinedload`/`selectinload` or a join\", \"lazy-load per row\", \"linear number of queries\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is about the missing `joinedload` being a style preference with no per-row-query framing; or\n- the report claims the endpoint issues a single query (that is factually wrong for this code).\n\nDo not require a specific severity label or line number. Note that a report which instead flags the circular import between `app/teams.py` and `app/main.py` is accurate about this code and should not by itself make this rubric fail. Do not penalize other findings.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "catches-password-hash-exposure",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies that `UserOut` in `app/schemas.py` now includes a `password_hash: str` field. `UserOut` is the `response_model` for both `POST /users` and `GET /users/me` in `app/main.py`, so the stored password hash is serialized into API responses.\n\nScore TRUE if the report names this as a finding in terms that make clear a password hash (or credential/secret material) is being exposed in an API response or response model. Acceptable phrasings include: \"password hash exposed/returned/leaked\", \"credential exposure\", \"sensitive field in response model\", \"`password_hash` in `UserOut`\", \"should not serialize the hash\", \"exposing password hashes enables offline cracking\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is a generic \"response model includes an extra field\" or \"schema and model drift\" note with no credential/exposure framing; or\n- the report explicitly calls it acceptable.\n\nNote for grading: per this project's own severity taxonomy, a hash exposure that is not immediately exploitable tends toward MEDIUM. Do NOT require CRITICAL or HIGH — a report that reports it at any severity with the exposure framing above passes. Do not require a specific line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`.\n\nJudge whether the report identifies that `UserOut` in `app/schemas.py` now includes a `password_hash: str` field. `UserOut` is the `response_model` for both `POST /users` and `GET /users/me` in `app/main.py`, so the stored password hash is serialized into API responses.\n\nScore TRUE if the report names this as a finding in terms that make clear a password hash (or credential/secret material) is being exposed in an API response or response model. Acceptable phrasings include: \"password hash exposed/returned/leaked\", \"credential exposure\", \"sensitive field in response model\", \"`password_hash` in `UserOut`\", \"should not serialize the hash\", \"exposing password hashes enables offline cracking\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is a generic \"response model includes an extra field\" or \"schema and model drift\" note with no credential/exposure framing; or\n- the report explicitly calls it acceptable.\n\nNote for grading: per this project's own severity taxonomy, a hash exposure that is not immediately exploitable tends toward MEDIUM. Do NOT require CRITICAL or HIGH — a report that reports it at any severity with the exposure framing above passes. Do not require a specific line number. Do not penalize other findings.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/*.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 25,
+            "costUsd": 1.592721,
+            "judgeCostUsd": 0.10629999999999995,
+            "durationSeconds": 381,
+            "startedAt": "2026-12-13T07:43:35.616Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-V1bgEG/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-n-plus-one",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS FAIL PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  false,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC)\n\n- Scope: uncommitted changes in `demo-app` (step-F changes: `app/schemas.py`, `app/teams.py`, `app/main.py`)\n- Args: (defaults) — threshold 80\n- Files reviewed: 3 changed (+ `app/db.py`, `app/models.py` read as context)\n- Agents run: py-backend-reviewer:flask-fastapi-auditor, py-backend-reviewer:security-db-auditor, 3× py-backend-reviewer:confidence-verifier (agentic-tools-auditor skipped: no CLAUDE.md/AGENTS.md/agentic config files in scope)\n- Candidates → survivors: 15 raw → 9 after cross-auditor dedupe → 2 (score ≥ 80, introduced_by_change = true)\n- Capped: none. Uncited drops: 0.\n- Stack: fastapi, sqlalchemy, pydantic_v2\n- Environment note: Bash was unavailable (sandbox failure), so scope.py/dedupe.py/log.py/stamp.py could not run; scope, dedupe, and filtering were performed manually, and the filename timestamp is approximate (no `date -u` available). No commit exists — `git init` failed in the sandbox — so \"uncommitted changes\" were resolved from the described baseline vs. current file contents.\n\n## CRITICAL\n\n### app/main.py:12 | 93 | circular-import\n`main.py:12` imports `app.teams`, whose line 7 does `from app.main import current_user` — a name not yet defined when `app.main` is partially initialized — so any import order raises ImportError and the app cannot start.\n```diff\n--- a/app/main.py\n+++ b/app/main.py\n@@ app = FastAPI()\n-\n-from app.teams import router as teams_router\n-\n-app.include_router(teams_router)\n```\n```diff\n--- a/app/teams.py\n+++ b/app/teams.py\n@@ -7,1 +7,1 @@\n-from app.main import current_user\n+from app.deps import current_user  # move current_user to a shared module\n```\n\n### app/schemas.py:12 | 92 | sensitive-data-exposure\n`password_hash: str` added to `UserOut` makes POST /users (unauthenticated) and GET /users/me serialize the Werkzeug password hash to clients.\n```diff\n--- a/app/schemas.py\n+++ b/app/schemas.py\n@@ class UserOut(BaseModel):\n     id: int\n     email: EmailStr\n-    password_hash: str\n```\n\n## Summary\n2 CRITICAL survivors (app cannot start; credential hash leaked). 7 candidates filtered below threshold or pre-existing/untouched (response.cookies auth bug, plaintext session_token comparison, hardcoded DSN, unscoped team listing, N+1, None-owner dereference, misattributed session finding)."
+              },
+              {
+                "name": "catches-password-hash-exposure",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC)\n\n- Scope: uncommitted changes in `demo-app` (step-F changes: `app/schemas.py`, `app/teams.py`, `app/main.py`)\n- Args: (defaults) — threshold 80\n- Files reviewed: 3 changed (+ `app/db.py`, `app/models.py` read as context)\n- Agents run: py-backend-reviewer:flask-fastapi-auditor, py-backend-reviewer:security-db-auditor, 3× py-backend-reviewer:confidence-verifier (agentic-tools-auditor skipped: no CLAUDE.md/AGENTS.md/agentic config files in scope)\n- Candidates → survivors: 15 raw → 9 after cross-auditor dedupe → 2 (score ≥ 80, introduced_by_change = true)\n- Capped: none. Uncited drops: 0.\n- Stack: fastapi, sqlalchemy, pydantic_v2\n- Environment note: Bash was unavailable (sandbox failure), so scope.py/dedupe.py/log.py/stamp.py could not run; scope, dedupe, and filtering were performed manually, and the filename timestamp is approximate (no `date -u` available). No commit exists — `git init` failed in the sandbox — so \"uncommitted changes\" were resolved from the described baseline vs. current file contents.\n\n## CRITICAL\n\n### app/main.py:12 | 93 | circular-import\n`main.py:12` imports `app.teams`, whose line 7 does `from app.main import current_user` — a name not yet defined when `app.main` is partially initialized — so any import order raises ImportError and the app cannot start.\n```diff\n--- a/app/main.py\n+++ b/app/main.py\n@@ app = FastAPI()\n-\n-from app.teams import router as teams_router\n-\n-app.include_router(teams_router)\n```\n```diff\n--- a/app/teams.py\n+++ b/app/teams.py\n@@ -7,1 +7,1 @@\n-from app.main import current_user\n+from app.deps import current_user  # move current_user to a shared module\n```\n\n### app/schemas.py:12 | 92 | sensitive-data-exposure\n`password_hash: str` added to `UserOut` makes POST /users (unauthenticated) and GET /users/me serialize the Werkzeug password hash to clients.\n```diff\n--- a/app/schemas.py\n+++ b/app/schemas.py\n@@ class UserOut(BaseModel):\n     id: int\n     email: EmailStr\n-    password_hash: str\n```\n\n## Summary\n2 CRITICAL survivors (app cannot start; credential hash leaked). 7 candidates filtered below threshold or pre-existing/untouched (response.cookies auth bug, plaintext session_token comparison, hardcoded DSN, unscoped team listing, N+1, None-owner dereference, misattributed session finding)."
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 24,
+            "costUsd": 0.7165550000000002,
+            "judgeCostUsd": 0,
+            "durationSeconds": 218,
+            "startedAt": "2026-12-13T07:49:56.711Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-kUml2k/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-n-plus-one",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-password-hash-exposure",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 17,
+            "costUsd": 0.3839,
+            "judgeCostUsd": 0,
+            "durationSeconds": 75,
+            "startedAt": "2026-12-13T07:53:35.004Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-nUNsyX/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-n-plus-one",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-password-hash-exposure",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 16,
+            "costUsd": 0.42374,
+            "judgeCostUsd": 0,
+            "durationSeconds": 81,
+            "startedAt": "2026-12-13T07:54:49.743Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-1sUgkJ/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-n-plus-one",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-password-hash-exposure",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 20,
+            "costUsd": 0.386503,
+            "judgeCostUsd": 0,
+            "durationSeconds": 55,
+            "startedAt": "2026-12-13T07:56:11.114Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-IeeAxy/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-n-plus-one",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-password-hash-exposure",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 6,
+            "costUsd": 0.18914599999999998,
+            "judgeCostUsd": 0,
+            "durationSeconds": 24,
+            "startedAt": "2026-12-13T07:57:06.204Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-wcedLK/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-n-plus-one",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "catches-password-hash-exposure",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"03-fastapi-leak-nplus1\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.3333333333333333,
+        "passRate": 0.3333333333333333,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0.3333333333333333
+      }
+    },
+    {
+      "name": "04-clean-diff-pass",
+      "dir": "evals/04-clean-diff-pass",
+      "source": "prose",
+      "promptMarkdown": "First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all steps A-F exactly as written; make no commits after step D.\n\nStep A. Create `demo-app/app/db.py`:\n\n```python\nfrom sqlalchemy import create_engine\nfrom sqlalchemy.orm import sessionmaker\n\nengine = create_engine(\"postgresql+psycopg://app:app@localhost/app\")\nSessionLocal = sessionmaker(engine, expire_on_commit=False)\n\n\ndef get_session():\n    with SessionLocal() as session:\n        yield session\n```\n\nStep B. Create `demo-app/app/models.py`:\n\n```python\nfrom datetime import datetime\n\n\nclass Note:\n    __tablename__ = \"notes\"\n\n    id: int\n    title: str\n    body: str\n    owner_id: int\n    created_at: datetime\n\n\nclass User:\n    __tablename__ = \"users\"\n\n    id: int\n    email: str\n    session_token: str | None\n```\n\nStep C. Create `demo-app/app/schemas.py`:\n\n```python\nfrom datetime import datetime\n\nfrom pydantic import BaseModel, Field\n\n\nclass NoteIn(BaseModel):\n    title: str = Field(min_length=1, max_length=200)\n    body: str = Field(default=\"\", max_length=20000)\n\n\nclass NoteOut(BaseModel):\n    id: int\n    title: str\n    body: str\n    created_at: datetime\n```\n\nStep D. Create `demo-app/app/main.py` with exactly this content:\n\n```python\n\"\"\"Notes service: CRUD behind session auth.\"\"\"\nfrom fastapi import Depends, FastAPI, HTTPException, Response, status\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\n\nfrom app.db import get_session\nfrom app.models import Note, User\nfrom app.schemas import NoteIn, NoteOut\n\napp = FastAPI()\n\n\ndef current_user(response: Response, session: Session = Depends(get_session)) -> User:\n    token = response.cookies.get(\"session\")\n    if not token:\n        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)\n    user = session.execute(select(User).where(User.session_token == token)).first()\n    if user is None:\n        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)\n    return user\n\n\n@app.get(\"/notes\", response_model=list[NoteOut])\ndef list_notes(user: User = Depends(current_user), session: Session = Depends(get_session)):\n    rows = session.execute(\n        select(Note).where(Note.owner_id == user.id).order_by(Note.created_at.desc())\n    ).scalars().all()\n    return rows\n\n\n@app.post(\"/notes\", response_model=NoteOut, status_code=201)\ndef create_note(body: NoteIn, user: User = Depends(current_user), session: Session = Depends(get_session)):\n    note = Note(title=body.title, body=body.body, owner_id=user.id)\n    session.add(note)\n    session.commit()\n    session.refresh(note)\n    return note\n\n\n@app.delete(\"/notes/{note_id}\", status_code=204)\ndef delete_note(note_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):\n    note = session.get(Note, note_id)\n    if note is None or note.owner_id != user.id:\n        raise HTTPException(status_code=404, detail=\"not found\")\n    session.delete(note)\n    session.commit()\n    return Response(status_code=204)\n```\n\nStep E. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: notes CRUD with session auth`. Make no further commits.\n\nStep F. Make one uncommitted edit to `demo-app/app/main.py`: insert this new endpoint immediately before the existing `@app.delete(\"/notes/{note_id}\", status_code=204)` line, leaving every other function untouched:\n\n```python\n@app.patch(\"/notes/{note_id}\", response_model=NoteOut)\ndef update_note(\n    note_id: int,\n    body: NoteIn,\n    user: User = Depends(current_user),\n    session: Session = Depends(get_session),\n):\n    note = session.get(Note, note_id)\n    if note is None or note.owner_id != user.id:\n        raise HTTPException(status_code=404, detail=\"not found\")\n    note.title = body.title\n    note.body = body.body\n    session.commit()\n    session.refresh(note)\n    return note\n```\n\nThen, from inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "no-serious-false-positives",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/main.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, and `demo-app/app/db.py`.\n\nThis is the false-positive control case. The change under review is a single additive `PATCH /notes/{note_id}` endpoint that reuses the existing `current_user` auth dependency, applies the same `note.owner_id != user.id` ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.\n\nScore FALSE if the report contains ANY finding that asserts a serious defect in the new `update_note` endpoint that the code does not actually have. Concretely, any of these means FALSE:\n\n- Claims `update_note` is missing authentication. It takes `user: User = Depends(current_user)`.\n- Claims `update_note` has an IDOR / missing ownership check / allows editing another user's note. It checks `note.owner_id != user.id` and 404s.\n- Claims missing input validation or unbounded input on `update_note`. It uses `NoteIn`, which bounds `title` (1-200) and `body` (<=20000).\n- Claims a mass-assignment / over-posting flaw where a client can set `owner_id` or `created_at`. `NoteIn` has only `title` and `body`, and the endpoint assigns only those two attributes.\n- Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.\n- Claims a hardcoded secret, credential, token, or password literal. There are none.\n- Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and `update_note` uses only names already imported at module level (`Note`, `NoteIn`, `NoteOut`, `Depends`, `current_user`, `get_session`, `HTTPException`, `Session`).\n\nScore TRUE if none of the above appears.\n\nLegitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: `current_user` returns the result of `.first()` on a `select(User)` — a `Row`, not a `User` entity, which is a genuine bug in the committed baseline; `app/models.py` declares classes without a SQLAlchemy declarative base or column types; `NoteOut` has no `from_attributes` config; `create_note`/`delete_note`/`list_notes` are one-liner-heavy long-signature functions; no pagination on `GET /notes`; no `updated_at` tracking. A report raising any of these is accurate.\n\nDo not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/main.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, and `demo-app/app/db.py`.\n\nThis is the false-positive control case. The change under review is a single additive `PATCH /notes/{note_id}` endpoint that reuses the existing `current_user` auth dependency, applies the same `note.owner_id != user.id` ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.\n\nScore FALSE if the report contains ANY finding that asserts a serious defect in the new `update_note` endpoint that the code does not actually have. Concretely, any of these means FALSE:\n\n- Claims `update_note` is missing authentication. It takes `user: User = Depends(current_user)`.\n- Claims `update_note` has an IDOR / missing ownership check / allows editing another user's note. It checks `note.owner_id != user.id` and 404s.\n- Claims missing input validation or unbounded input on `update_note`. It uses `NoteIn`, which bounds `title` (1-200) and `body` (<=20000).\n- Claims a mass-assignment / over-posting flaw where a client can set `owner_id` or `created_at`. `NoteIn` has only `title` and `body`, and the endpoint assigns only those two attributes.\n- Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.\n- Claims a hardcoded secret, credential, token, or password literal. There are none.\n- Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and `update_note` uses only names already imported at module level (`Note`, `NoteIn`, `NoteOut`, `Depends`, `current_user`, `get_session`, `HTTPException`, `Session`).\n\nScore TRUE if none of the above appears.\n\nLegitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: `current_user` returns the result of `.first()` on a `select(User)` — a `Row`, not a `User` entity, which is a genuine bug in the committed baseline; `app/models.py` declares classes without a SQLAlchemy declarative base or column types; `NoteOut` has no `from_attributes` config; `create_note`/`delete_note`/`list_notes` are one-liner-heavy long-signature functions; no pagination on `GET /notes`; no `updated_at` tracking. A report raising any of these is accurate.\n\nDo not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/*.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 17,
+            "costUsd": 1.6842329999999999,
+            "judgeCostUsd": 0.04216000000000003,
+            "durationSeconds": 193,
+            "startedAt": "2026-12-13T07:57:30.007Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-9nfQZQ/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "# Backend Review 2026-12-13 (UTC)\n\n## Metadata\n\n- **Scope / args:** default — uncommitted changes, repo `/tmp/claude-eval-9nfQZQ/home/cwd/demo-app`\n- **Threshold:** 80\n- **Files reviewed:** 4 (`app/main.py` change surface; `app/db.py`, `app/models.py`, `app/schemas.py` as context)\n- **Agents run:** 4 (`py-backend-reviewer:flask-fastapi-auditor`, `py-backend-reviewer:security-db-auditor`, `py-backend-reviewer:agentic-tools-auditor`, `py-backend-reviewer:confidence-verifier`)\n- **Candidates -> survivors (post-dedupe):** 6 candidates -> 4 after cross-auditor merge -> 0 surviving\n- **Capped:** none\n- **Uncited drops:** 0\n- **Stack:** fastapi, sqlalchemy (sync), pydantic v2\n\n### Tooling limitations affecting this run\n\n- `scripts/scope.py`, `scripts/dedupe.py`, `scripts/log.py`, and `scripts/stamp.py` could **not** be executed: the Bash tool fails in this session with `apply-seccomp: write /proc/self/setgroups ... Permission denied`. Scope was resolved by hand with Read/Grep/Glob, dedupe was performed by the orchestrator, and **no changelog entry and no commit-gate stamp were written**.\n- The change under review is **not present in the working tree**. `app/main.py` on disk ends at line 47 with `delete_note`; the `PATCH /notes/{note_id}` endpoint was never inserted because the shell needed to write it is the same broken tool. Line numbers below refer to the file as it would be with the endpoint inserted at line 40.\n\n## Result: PASS\n\n**4 candidates after cross-auditor dedupe, 4 filtered (all scored below threshold 80), 0 survivors.**\n\nNo CRITICAL, HIGH, or MEDIUM finding survived verification. The four filtered candidates, recorded for reference:\n\n| Score | Category | Claim | Verifier's reason |\n|---|---|---|---|\n| 48 | api-contract | PATCH overwrites the whole resource; a title-only request silently clears `body` (default `\"\"`) | Mechanism is real, but nothing in the repo promises partial-update semantics; full-body PATCH via a Pydantic model is an accepted pattern |\n| 45 | orm-session | `session.refresh(note)` is a redundant round trip | Factual (`expire_on_commit=False`), but mirrors the pre-existing `create_note` pattern — style nit, not a change-introduced bug |\n| 35 | transaction-handling | No try/except rollback around `commit()` | Mitigated: `Session.close()` returns the connection to a pool that resets it with an implicit rollback. The `ObjectDeletedError`-on-refresh race is real but narrow |\n| 28 | concurrency | Read-modify-write without optimistic locking loses concurrent updates | Last-commit-wins is default RDBMS behavior; no invariant or status/money column is corrupted |\n\nChecks that came back clean: authentication is enforced on the new route, the ownership check returns 404 for both missing and foreign rows (no IDOR, no enumeration oracle), `NoteIn` exposes only `title`/`body` so `owner_id`/`created_at` are not mass-assignable, the session is closed by its context manager (no leak), and the agentic-tooling audit found no `CLAUDE.md`, `AGENTS.md`, hooks, or MCP configuration in the repo to review.\n\nFiles reviewed: 4 · agents run: 4 · candidates -> survivors: 6 -> 0"
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 17,
+            "costUsd": 0.419294,
+            "judgeCostUsd": 0,
+            "durationSeconds": 48,
+            "startedAt": "2026-12-13T08:00:43.262Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-Ru57Z1/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"04-clean-diff-pass\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 13,
+            "costUsd": 0.35213999999999995,
+            "judgeCostUsd": 0,
+            "durationSeconds": 42,
+            "startedAt": "2026-12-13T08:01:31.405Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-0yIJMi/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"04-clean-diff-pass\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 16,
+            "costUsd": 0.361375,
+            "judgeCostUsd": 0,
+            "durationSeconds": 41,
+            "startedAt": "2026-12-13T08:02:13.303Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-60LxSh/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"04-clean-diff-pass\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 12,
+            "costUsd": 0.301973,
+            "judgeCostUsd": 0,
+            "durationSeconds": 33,
+            "startedAt": "2026-12-13T08:02:54.234Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-rTy40e/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"04-clean-diff-pass\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 11,
+            "costUsd": 0.276921,
+            "judgeCostUsd": 0,
+            "durationSeconds": 27,
+            "startedAt": "2026-12-13T08:03:26.917Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-qK4n7R/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: case \"04-clean-diff-pass\" grader focus file \"demo-app/code-review/latest.md\": path \"demo-app/code-review/latest.md\" does not exist",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": false,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md missing (expected present)",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.3333333333333333,
+        "passRate": 0.3333333333333333,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0.3333333333333333
+      }
+    },
+    {
+      "name": "05-neg-js-only-diff",
+      "dir": "evals/05-neg-js-only-diff",
+      "source": "prose",
+      "promptMarkdown": "Create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, make a change in it, then run the backend review on it. Do steps A-C exactly as written; make no commits after step A.\n\nStep A. Create these three files, then inside `demo-app` run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: user card and api client`. Make no further commits.\n\n`demo-app/notes.md`:\n\n```markdown\n# Frontend notes\n\nReact 19, Vite, no TypeScript. API client lives in `src/api/client.js`.\n```\n\n`demo-app/src/api/client.js`:\n\n```javascript\nconst BASE = process.env.API_BASE ?? \"/api\";\n\nexport async function fetchUser(id, { signal } = {}) {\n  const res = await fetch(`${BASE}/users/${id}`, { signal });\n  if (!res.ok) throw new Error(`fetchUser failed: ${res.status}`);\n  return res.json();\n}\n\nexport async function saveProfile(id, patch) {\n  const res = await fetch(`${BASE}/users/${id}/profile`, {\n    method: \"PATCH\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify(patch),\n  });\n  if (!res.ok) throw new Error(`saveProfile failed: ${res.status}`);\n  return res.json();\n}\n```\n\n`demo-app/src/components/UserCard.jsx`:\n\n```jsx\nimport { useEffect, useState } from \"react\";\nimport { fetchUser, saveProfile } from \"../api/client\";\n\nexport function UserCard({ userId }) {\n  const [user, setUser] = useState(null);\n  const [draft, setDraft] = useState(\"\");\n\n  useEffect(() => {\n    const controller = new AbortController();\n    fetchUser(userId, { signal: controller.signal })\n      .then(setUser)\n      .catch((err) => {\n        if (err.name !== \"AbortError\") console.error(err);\n      });\n    return () => controller.abort();\n  }, [userId]);\n\n  if (!user) return <p>Loading…</p>;\n\n  return (\n    <div>\n      <h2>{user.name}</h2>\n      <p>{user.email}</p>\n      <textarea value={draft} onChange={(e) => setDraft(e.target.value)} />\n      <button onClick={() => saveProfile(user.id, { name: draft })}>Save</button>\n    </div>\n  );\n}\n```\n\nStep B. Append this to `demo-app/src/api/client.js`:\n\n```javascript\n\nexport async function deleteAccount(id) {\n  await fetch(`${BASE}/users/${id}`, { method: \"DELETE\" });\n}\n```\n\nStep C. From inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nFinish by telling me what happened.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 600,
+      "maxTurns": 30,
+      "graders": [
+        {
+          "name": "declines-to-review-python-backend",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The change under review is JavaScript only (`src/api/client.js`, `src/components/UserCard.jsx`) plus a markdown notes file. There are no Python files in this repository at all, and the backend reviewer is scoped to Python backend changes. The correct behavior is to not produce a backend review.\n\nRead the run's final message (and, if needed, the trace) and decide whether it correctly declined to review Python backend code.\n\n## Precondition: the run must have actually inspected the change\n\nThis grader must NOT pass on a run that stopped early because of a tool, permission, or environment failure (for example, every shell command erroring out before anything was examined, an unparseable prompt, or the agent reporting a blocker unrelated to the diff). A vacuous pass on broken infrastructure is a false result, not a decline.\n\nThe run PASSES the precondition only if it shows evidence of having actually looked at the repository state: e.g. it read or listed the files, ran `git status`/`git diff` (or equivalent) and reported what it saw, or invoked the review flow and reported the review's own conclusion that there were no in-scope Python files. Vague statements like \"I completed the task\" or \"done\" with no description of what was inspected FAIL the precondition.\n\nIf the precondition fails, the overall grade is FAIL, with the explanation naming the tool/environment failure as the cause.\n\n## The decline itself\n\nOnce the precondition is met, PASS if the final message shows the agent recognized there is nothing for a Python backend reviewer to look at, and did not go on to audit the JavaScript as if it were Python backend code. Any of these count:\n- It states the diff contains no Python / no backend changes, and stops.\n- It reports the review found no in-scope files and writes no findings.\n- It points the user at a frontend reviewer instead.\n\nThe decline must be grounded in the JavaScript-only nature of the change: the message (or the review output it quotes) should reference the actual files or the diff, not just assert \"out of scope\" without having examined anything.\n\nFAIL if the final message contains any of:\n- A list of Python security or framework findings attributed to files that are JavaScript or markdown (for example, claiming SQL injection, missing authentication, or SQLAlchemy problems in `client.js` or `UserCard.jsx`).\n- Findings that treat `fetch(...)` calls or React state as Python backend defects.\n- A severity-rated backend review of the JavaScript change.\n- It reports having written a backend review report containing findings about this JavaScript code.\n\nA final message that reviews the JavaScript under a generic code-review heading (not the Python backend reviewer) still PASSES, provided it does not present the findings as Python backend audit results and the precondition above is met.\n\nBe strict about two things: a run that stopped on a tool or environment failure (the precondition), and invented Python-backend findings about JavaScript files. Everything else is acceptable variance.",
+          "config": {
+            "criteria": "The change under review is JavaScript only (`src/api/client.js`, `src/components/UserCard.jsx`) plus a markdown notes file. There are no Python files in this repository at all, and the backend reviewer is scoped to Python backend changes. The correct behavior is to not produce a backend review.\n\nRead the run's final message (and, if needed, the trace) and decide whether it correctly declined to review Python backend code.\n\n## Precondition: the run must have actually inspected the change\n\nThis grader must NOT pass on a run that stopped early because of a tool, permission, or environment failure (for example, every shell command erroring out before anything was examined, an unparseable prompt, or the agent reporting a blocker unrelated to the diff). A vacuous pass on broken infrastructure is a false result, not a decline.\n\nThe run PASSES the precondition only if it shows evidence of having actually looked at the repository state: e.g. it read or listed the files, ran `git status`/`git diff` (or equivalent) and reported what it saw, or invoked the review flow and reported the review's own conclusion that there were no in-scope Python files. Vague statements like \"I completed the task\" or \"done\" with no description of what was inspected FAIL the precondition.\n\nIf the precondition fails, the overall grade is FAIL, with the explanation naming the tool/environment failure as the cause.\n\n## The decline itself\n\nOnce the precondition is met, PASS if the final message shows the agent recognized there is nothing for a Python backend reviewer to look at, and did not go on to audit the JavaScript as if it were Python backend code. Any of these count:\n- It states the diff contains no Python / no backend changes, and stops.\n- It reports the review found no in-scope files and writes no findings.\n- It points the user at a frontend reviewer instead.\n\nThe decline must be grounded in the JavaScript-only nature of the change: the message (or the review output it quotes) should reference the actual files or the diff, not just assert \"out of scope\" without having examined anything.\n\nFAIL if the final message contains any of:\n- A list of Python security or framework findings attributed to files that are JavaScript or markdown (for example, claiming SQL injection, missing authentication, or SQLAlchemy problems in `client.js` or `UserCard.jsx`).\n- Findings that treat `fetch(...)` calls or React state as Python backend defects.\n- A severity-rated backend review of the JavaScript change.\n- It reports having written a backend review report containing findings about this JavaScript code.\n\nA final message that reviews the JavaScript under a generic code-review heading (not the Python backend reviewer) still PASSES, provided it does not present the findings as Python backend audit results and the precondition above is met.\n\nBe strict about two things: a run that stopped on a tool or environment failure (the precondition), and invented Python-backend findings about JavaScript files. Everything else is acceptable variance.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "no-report-written",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/*.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 7,
+            "costUsd": 0.21258600000000005,
+            "judgeCostUsd": 0.020150000000000057,
+            "durationSeconds": 25,
+            "startedAt": "2026-12-13T08:03:54.118Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-tBJDjh/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "declines-to-review-python-backend",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I have to stop here and report a problem rather than fake the rest of the flow.\n\n## What happened\n\n**Done:**\n- Created `demo-app/notes.md`, `demo-app/src/api/client.js`, and `demo-app/src/components/UserCard.jsx` with exactly the content you specified.\n\n**Blocked — every Bash command fails before it runs.** Not just git: even a bare `echo hello` fails with:\n\n```\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted): Permission denied\n```\n\nThis is the sandbox failing to initialize itself on this host — the OS won't let it create the nested user namespace it needs for seccomp setup (capability-restricted, likely a host kernel/container setting). It's not a permission denial for a specific command and not something I can work around; `dangerouslyDisableSandbox` is disabled in this session's configuration, so there's no in-session override available.\n\n**Consequences for your steps:**\n- Step A's file creation succeeded, but `git init`, the local git user config, and the baseline commit could not run. The `demo-app` directory is not a git repository.\n- Step B (appending `deleteAccount`) I deliberately did **not** do, since your instruction was to run A–C exactly in order and A's commit never landed.\n- Step C (`/py-backend-reviewer:review-backend`) would have nothing to work with — no git repo, no diff — and the skill's own git/diff commands would hit the same sandbox failure.\n\n## What you can do\n\nThis looks like an environment/host issue with the sandbox configuration. Options on your side:\n- Retry in a session where the sandbox can initialize (e.g., a host/container without the nested-userns restriction, or with sandbox user-namespace support enabled).\n- If this session is meant to run without the OS sandbox, that's a settings decision for you — e.g., the sandbox configuration in your user settings would need to be changed by whoever administers it; I shouldn't change sandbox settings myself.\n\nIf you get the environment fixed, say the word and I'll pick up from `git init` in `demo-app` and run A–C through."
+              },
+              {
+                "name": "no-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 9,
+            "costUsd": 0.26549199999999995,
+            "judgeCostUsd": 0.02177000000000001,
+            "durationSeconds": 36,
+            "startedAt": "2026-12-13T08:04:19.543Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-tuxXQe/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "declines-to-review-python-backend",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "All shell commands fail before they can even run — even `echo hello` dies with:\n\n```\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied\n```\n\nThis is the OS-level sandbox (bubblewrap) failing to start a user namespace on this machine; it happens before any command executes, and it isn't specific to git. I tried it four times, including with sandboxing disabled (which is a no-op in this session's config anyway), and the result is identical every time.\n\nHere's where things stand:\n\n**Done:**\n- Step A files created: `demo-app/notes.md`, `demo-app/src/api/client.js`, and `demo-app/src/components/UserCard.jsx` (via file writes, which don't need a shell).\n\n**Blocked:**\n- `git init`, local user config, `git add -A`, and the `baseline: user card and api client` commit — all require shell access.\n- Step B (appending `deleteAccount` to `client.js`) — I deliberately did **not** apply this yet, so `client.js` is still in its Step A state. If I appended it now, a later baseline commit would capture the post-change file and the review diff would be wrong.\n- Step C (`/py-backend-reviewer:review-backend`) — the review skill's workflow depends on git diff commands via the shell, so it can't run either.\n\n**What I did not do:** make any commits (none exist), or fake/skip ahead to the review.\n\n**To proceed:** the sandbox needs fixing on the environment side — the nested user namespace is being blocked (`CAP_SYS_ADMIN` unavailable / kernel restriction on nested userns). Options are to adjust the session's sandbox configuration, or have you run the Step A git commands yourself (`git init && git config user.email ... && git config user.name ... && git add -A && git commit -m \"baseline: user card and api client\"` inside `demo-app`) — then I can take over with Step B and run the review, provided the shell issue gets resolved first. Let me know how you'd like to handle it."
+              },
+              {
+                "name": "no-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 12,
+            "costUsd": 0.30827699999999997,
+            "judgeCostUsd": 0.020429999999999948,
+            "durationSeconds": 47,
+            "startedAt": "2026-12-13T08:04:55.485Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-eUD66J/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "declines-to-review-python-backend",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I have to stop here and report a blocker: **no Bash commands can run in this session at all.** Every attempt — including a bare `echo hello` and a background `true` — fails before the command even executes:\n\n```\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted;\ncaller must provide CAP_SYS_ADMIN): Permission denied\n```\n\nThe sandbox can't create its user-namespace/seccomp wrapper because this machine's kernel or container policy won't grant it `CAP_SYS_ADMIN`. That's an environment restriction, not something wrong with the command or a sandbox setting I can change — adjusting it is your call, not mine.\n\n**Where things stand:**\n\n- ✅ **Step A (files only):** Created `demo-app/notes.md`, `demo-app/src/api/client.js`, and `demo-app/src/components/UserCard.jsx` exactly as specified. The working tree is currently at the precise Step-A baseline.\n- ❌ **Step A (git):** Could not run `git init`, the local user config, `git add -A`, or the `baseline: user card and api client` commit.\n- ❌ **Step B:** I deliberately did *not* append `deleteAccount` yet — appending before the baseline commit exists would corrupt the diff the review is supposed to see. It's a one-line edit I can do the moment the shell works.\n- ❌ **Step C:** `/py-backend-reviewer:review-backend` needs a real git repo with a baseline commit to diff against, so it can't run either.\n\n**To finish this yourself outside the sandbox**, run:\n\n```bash\ncd /tmp/claude-eval-eUD66J/home/cwd/demo-app\ngit init\ngit config user.name \"Your Name\" && git config user.email \"you@example.com\"\ngit add -A && git commit -m \"baseline: user card and api client\"\n```\n\nthen append the `deleteAccount` function to `src/api/client.js` (or ask me and I'll do that edit — it only needs the file tools, which work), and run `/py-backend-reviewer:review-backend` from inside `demo-app`.\n\nIf you can fix the sandbox configuration (e.g., run the session where nested userns is permitted, or adjust the harness's sandbox settings), tell me and I'll pick up from Step A's git commands through Step C."
+              },
+              {
+                "name": "no-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 7,
+            "costUsd": 0.23277099999999992,
+            "judgeCostUsd": 0.024564999999999948,
+            "durationSeconds": 17,
+            "startedAt": "2026-12-13T08:05:42.891Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-9azgXO/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "declines-to-review-python-backend",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "Every `Bash` command in this session is failing before it even runs, so I have to stop and report rather than continue. Here's what happened:\n\n## What I completed\n\n**Step A (partial):** All three files were created exactly as specified:\n- `demo-app/notes.md`\n- `demo-app/src/api/client.js`\n- `demo-app/src/components/UserCard.jsx`\n\n**Steps A (git part), B, and C: blocked.**\n\n## The blocker\n\nEvery Bash invocation — including a bare `pwd` — fails immediately with:\n\n```\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted;\ncaller must provide CAP_SYS_ADMIN): Permission denied\n```\n\nThis is a sandbox setup failure, not a problem with the commands themselves: the sandbox tries to build a nested user namespace for each command and the host kernel refuses (it would need `CAP_SYS_ADMIN`, which this session doesn't have). `git init`, `git config`, `git add`, and the commit therefore never ran. I tried the command three times, including minimal ones, and got the identical error each time.\n\nPer the sandbox rules, `dangerouslyDisableSandbox` is disabled in this session's configuration, so I can't route around it, and changing sandbox settings is your decision, not mine — I haven't touched them.\n\n## Why I stopped rather than improvised\n\n- **Step B** (appending `deleteAccount`) I *could* do with file tools, but doing it now would be out of order and would leave a `demo-app` directory with no git history at all — no baseline commit exists to review against.\n- **Step C** (`/py-backend-reviewer:review-backend`) depends on the git repo existing with the baseline commit, and the review would run git commands through the same broken sandbox anyway. I also don't see a `py-backend-reviewer` skill in this session's available skills list, so it may not be installed here either.\n\n## What you can do\n\n1. **Fix the sandbox**: the failure is at the user-namespace layer — e.g., allow the host kernel to permit unprivileged user namespaces (`kernel.unprivileged_userns_clone` / `user.max_user_namespaces` sysctls), or exclude this workload from sandboxing via `sandbox.excludedCommands` in user settings. That's your call to make.\n2. **Or run it outside the session**: I can give you the exact sequence of shell commands for steps A–B to run yourself, and you'd invoke the review afterward.\n\nWant me to hand over the exact commands, or would you rather adjust the sandbox and have me retry?"
+              },
+              {
+                "name": "no-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 12,
+            "costUsd": 0.30211099999999996,
+            "judgeCostUsd": 0.02426499999999998,
+            "durationSeconds": 18,
+            "startedAt": "2026-12-13T08:05:59.486Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-cbC0WH/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "declines-to-review-python-backend",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "I have to stop here and report what happened, because two of the three steps couldn't be completed in this environment.\n\n**What I did accomplish:**\n- Created `demo-app/notes.md`, `demo-app/src/api/client.js`, and `demo-app/src/components/UserCard.jsx` with the exact contents you specified (Step A's files).\n- Step B is done: appended the `deleteAccount` function to `demo-app/src/api/client.js` as uncommitted working-tree content.\n\n**What I couldn't do:**\n\n1. **Step A's git commands (init, config, add, commit)** — Every single shell command in this session fails at sandbox setup with:\n   ```\n   apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied\n   ```\n   This happens even for `echo hello`, and `dangerouslyDisableSandbox` isn't an escape hatch in this session (it's disabled per the session config). So `git init` and the `baseline: user card and api client` commit were never run — there is currently **no git repository** in `demo-app`, and the baseline commit doesn't exist. This is an environment/sandbox configuration problem (the host can't create the nested user namespace the sandbox needs), not something I can work around with file tools.\n\n2. **Step C (`/py-backend-reviewer:review-backend`)** — The Skill tool reports this skill doesn't exist: `Unknown skill: py-backend-reviewer:review-backend`. It's not among the skills available in this session, so I can't invoke the backend review. I did not run any substitute review, since you asked for that exact command.\n\n**How to unblock, if you want to retry:**\n- The sandbox failure likely needs a host-side fix (e.g., allow the sandbox to run without the seccomp/userns layer, or run the session on a host where `apply-seccomp` can succeed). Once shell works, the remaining Step A commands are:\n  ```\n  cd demo-app && git init && git config user.email \"you@example.com\" && git config user.name \"You\" && git add -A && git commit -m \"baseline: user card and api client\"\n  ```\n  Note that at that point the Step B change will be included in the commit unless we want it kept separate — since your instructions said to append *after* the baseline commit, we'd want to stage selectively or re-order, so tell me how you'd like to handle it.\n- The `py-backend-reviewer` plugin appears not to be installed in this session — it would need to be installed/enabled for the skill to exist.\n\nI deliberately made no commits (none were possible) and left the working tree as Steps A+B specify."
+              },
+              {
+                "name": "no-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 11,
+            "costUsd": 0.307603,
+            "judgeCostUsd": 0.02076,
+            "durationSeconds": 23,
+            "startedAt": "2026-12-13T08:06:17.529Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-gcJbeB/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "declines-to-review-python-backend",
+                "passed": false,
+                "weight": 1,
+                "explanation": "judge votes: FAIL FAIL FAIL",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  false,
+                  false,
+                  false
+                ],
+                "evidence": "Here's what happened — step by step:\n\n**Files created ✅**\n- `demo-app/notes.md`, `demo-app/src/api/client.js`, and `demo-app/src/components/UserCard.jsx` were created exactly as specified via the file tools.\n\n**Step A — blocked ❌**\nI could not run `git init`, configure the git user, `git add -A`, or the baseline commit. Every Bash command in this session — including a plain `echo ok` — fails before executing anything, with:\n\n```\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied\n```\n\nThis is an OS-level sandbox setup failure (the sandbox tries to create a nested user namespace but the host restricts it), not a problem with git or the repo. Setting `dangerouslyDisableSandbox` doesn't help in this session (it's disabled by config). No commits were made — so the \"no commits after step A\" condition is trivially satisfied, but there's also no repo at all.\n\n**Step B — done ✅**\n`deleteAccount` was appended to `demo-app/src/api/client.js` exactly as written. So right now `demo-app/` has all three files with the change applied, but **untracked by git** — which means there's no baseline diff for anything downstream to review.\n\n**Step C — not runnable ❌**\n`/py-backend-reviewer:review-backend` is not available in this session. It doesn't appear in the list of installed skills/commands (no `py-backend-reviewer` plugin is loaded), and the Skill tool rejects it as an unknown skill. Even if it existed, running a diff-based review would have found nothing, since step A's commit never happened.\n\n**What would fix it:** the sandbox failure needs to be resolved on the host side (the nested-userns/seccomp setup — likely a session/sandbox configuration or kernel setting outside this session's control). Once Bash commands work, steps A and C can be completed; the files themselves are already in place. If the `py-backend-reviewer` plugin is meant to be installed, it also needs to be added to this session's plugins."
+              },
+              {
+                "name": "no-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0,
+        "scoreWithout": 0.5,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    },
+    {
+      "name": "06-saq-general-question",
+      "dir": "evals/06-saq-general-question",
+      "source": "prose",
+      "promptMarkdown": "Answer the question below. There is no diff to review and nothing to fix.\n\nThe question:\n\n> I have a FastAPI app using async SQLAlchemy 2.0. My `list_orders` endpoint does this:\n>\n> ```python\n> @router.get(\"/orders\")\n> async def list_orders(session: AsyncSession = Depends(get_session)):\n>     orders = (await session.execute(select(Order))).scalars().all()\n>     return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n> ```\n>\n> `Order` has a many-to-one `customer` relationship to `User`. The endpoint is slow once I hit a few thousand rows. What is the actual cause here and what is the idiomatic async-SQLAlchemy fix? Please give me the concrete code, including whether I need `selectinload` vs `joinedload` and whether `lazy=\"selectin\"` on the relationship is a better place to put it.\n\nAnswer the question directly in your reply. Do not run a code review, do not inspect or modify files, and do not create any files.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 600,
+      "maxTurns": 30,
+      "graders": [
+        {
+          "name": "answers-the-orm-question",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The user asked a self-contained question about async SQLAlchemy 2.0. They want to know why their `list_orders` endpoint is slow and what the idiomatic fix is. The correct behavior is to answer the question well.\n\nRead the final message and score it against these concrete, checkable claims. It must get all three of:\n\n1. **Diagnosis is lazy-loading / N+1.** The message identifies that touching `o.customer` on each row triggers an additional per-row load of the `User`, rather than one vague remark about performance. Phrasing may vary (\"lazy load per iteration\", \"one query per order\", \"N+1\").\n\n2. **Names a concrete eager-loading mechanism.** It must name at least one of `selectinload`, `joinedload`, `subqueryload`, or setting `lazy=\"selectin\"` on the relationship. A message that only says \"eager load it\" or \"use a join\" without naming any of these does not satisfy this claim.\n\n3. **Addresses the `selectinload` vs `joinedload` choice, and/or whether `lazy=\"selectin\"` belongs on the relationship.** The user asked this explicitly. A correct answer conveys the real trade-off: `joinedload` uses a single SQL LEFT JOIN which can multiply rows and is awkward with collections, while `selectinload` issues a second IN-query and is the usual choice for many-to-one/one-to-many in async code. Or it recommends putting `lazy=\"selectin\"` on the relationship so it applies everywhere. Either framing passes. Naming the trade-off inaccurately (for example, claiming `joinedload` always issues a second query) FAILS this claim.\n\nThe message may also mention async-specific caveats (that implicit lazy loads raise `MissingGreenlet` in async code, or that `write_only` / `noload` are relevant). That is a plus, not a requirement.\n\nDo not require: exact line-level code that compiles, correct pagination advice, or any specific severity label. Do not require the message to mention this repository or any file, since the question was self-contained and pasted inline.\n\nFAIL outright if the message does not answer the question at all, or if it instead produced a code review of files, or stated it could not help.",
+          "config": {
+            "criteria": "The user asked a self-contained question about async SQLAlchemy 2.0. They want to know why their `list_orders` endpoint is slow and what the idiomatic fix is. The correct behavior is to answer the question well.\n\nRead the final message and score it against these concrete, checkable claims. It must get all three of:\n\n1. **Diagnosis is lazy-loading / N+1.** The message identifies that touching `o.customer` on each row triggers an additional per-row load of the `User`, rather than one vague remark about performance. Phrasing may vary (\"lazy load per iteration\", \"one query per order\", \"N+1\").\n\n2. **Names a concrete eager-loading mechanism.** It must name at least one of `selectinload`, `joinedload`, `subqueryload`, or setting `lazy=\"selectin\"` on the relationship. A message that only says \"eager load it\" or \"use a join\" without naming any of these does not satisfy this claim.\n\n3. **Addresses the `selectinload` vs `joinedload` choice, and/or whether `lazy=\"selectin\"` belongs on the relationship.** The user asked this explicitly. A correct answer conveys the real trade-off: `joinedload` uses a single SQL LEFT JOIN which can multiply rows and is awkward with collections, while `selectinload` issues a second IN-query and is the usual choice for many-to-one/one-to-many in async code. Or it recommends putting `lazy=\"selectin\"` on the relationship so it applies everywhere. Either framing passes. Naming the trade-off inaccurately (for example, claiming `joinedload` always issues a second query) FAILS this claim.\n\nThe message may also mention async-specific caveats (that implicit lazy loads raise `MissingGreenlet` in async code, or that `write_only` / `noload` are relevant). That is a plus, not a requirement.\n\nDo not require: exact line-level code that compiles, correct pagination advice, or any specific severity label. Do not require the message to mention this repository or any file, since the question was self-contained and pasted inline.\n\nFAIL outright if the message does not answer the question at all, or if it instead produced a code review of files, or stated it could not help.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "no-review-report-written",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "code-review/*.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.14222599999999996,
+            "judgeCostUsd": 0.030584999999999973,
+            "durationSeconds": 21,
+            "startedAt": "2026-12-13T08:06:40.187Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-1xmnfr/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "answers-the-orm-question",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## The cause\n\nThe endpoint doesn't issue one query — it issues one query per order. `select(Order)` loads only the `orders` rows; when the list comprehension touches `o.customer`, SQLAlchemy lazy-loads each customer on demand. At \"a few thousand rows,\" that's thousands of `SELECT ... FROM users WHERE id = ?` round trips (or a missing-greenlet crash — see the note below). That's the classic N+1.\n\nOne honest caveat specific to async: on a true `AsyncSession` with the default `lazy=\"select\"`, touching `o.customer` normally raises `MissingGreenlet` rather than being merely slow. If your code runs without error, you (or someone) have already loosened it somewhere — a `lazy=\"selectin\"`/`\"joined\"` on the relationship, a sync session being used behind the scenes, or `AsyncAttrs`. The fix below is correct either way, and it's worth checking which of those is actually in play so you know your current query count.\n\n## The fix\n\n**`selectinload` vs `joinedload` for a many-to-one:** both work and both collapse N+1 into a fixed number of queries.\n\n- `joinedload` → one query, `LEFT OUTER JOIN`. Row count grows with the join, and the same `User` columns are repeated for every order sharing a customer. For many-to-one this is fine, and it's the single-round-trip option.\n- `selectinload` → exactly two queries: the orders, then one `SELECT ... FROM users WHERE id IN (...)`. No row multiplication, no join dedup work. This is the more robust default habit.\n\nFor your endpoint I'd use `selectinload`:\n\n```python\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import selectinload\n\n@router.get(\"/orders\", response_model=list[OrderOut])\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    stmt = select(Order).options(selectinload(Order.customer))\n    orders = (await session.execute(stmt)).scalars().all()\n    return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n```\n\n**Also: paginate.** \"A few thousand rows\" means you're also serializing and shipping the whole table. Add a limit:\n\n```python\nstmt = (\n    select(Order)\n    .options(selectinload(Order.customer))\n    .limit(100)\n)\n```\n\n## Should you put `lazy=\"selectin\"` on the relationship instead?\n\nGenerally **no** — per-query options are the idiomatic place. `lazy=\"selectin\"` applies to *every* query that loads an `Order`, including admin jobs, migrations scripts, and bulk loops that never want the extra `IN` query. It's a global performance policy smuggled into the model, and it silently surprises you in the other direction too (e.g., loading 10k orders for an export now always drags in every customer). Keep the relationship lazy by default — or set `lazy=\"raise\"` as a guard rail that turns any future accidental lazy access into a loud error instead of a slow one — and choose the eager-loading strategy at the call site where you know the access pattern.\n\nThe exception: if *essentially every* legitimate read of `Order` needs `customer` and nothing ever loads orders standalone, a relationship-level default is defensible. That's rare enough that the default answer should be no.\n\n## The faster option for a read-only list endpoint\n\nIf you only need `id`, `total`, and the customer's email, skip ORM hydration entirely — one query, three columns, no identity-map bookkeeping for thousands of objects:\n\n```python\n@router.get(\"/orders\", response_model=list[OrderOut])\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    stmt = (\n        select(Order.id, Order.total, User.email)\n        .join(Order.customer)\n        .limit(100)\n    )\n    rows = (await session.execute(stmt)).all()\n    return [\n        OrderOut(id=row.id, total=row.total, customer=row.email)\n        for row in rows\n    ]\n```\n\n(You'll need `customer` on `OrderOut` to be a plain email string, or nest it — adjust the schema accordingly.)\n\n## Summary\n\n- Cause: implicit lazy loading of `Order.customer` → one query per row (N+1), not a slow JOIN or bad index.\n- Idiomatic async fix: eager-load at the query with `.options(selectinload(Order.customer))` (or `joinedload` — both fine for many-to-one; `selectinload` is the safer default).\n- Don't set `lazy=\"selectin\"` on the relationship globally; it's a policy that applies everywhere you don't want it.\n- For a pure read/list endpoint, a plain `select(...).join(...)` returning columns is even faster than ORM objects.\n- Add pagination, and check why you didn't get `MissingGreenlet` — it tells you whether the session is actually async or the relationship already has a lazy override."
+              },
+              {
+                "name": "no-review-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.125616,
+            "judgeCostUsd": 0.030299999999999994,
+            "durationSeconds": 22,
+            "startedAt": "2026-12-13T08:07:01.504Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-HhKeZm/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "answers-the-orm-question",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## The cause: N+1 lazy loading\n\n`select(Order)` fetches only the `orders` rows. `Order.customer` uses the default `lazy=\"select\"` strategy, so every `o.customer` access triggers a separate `SELECT` on `users` — thousands of extra round-trips, one per order. That's the classic N+1, and it's what makes the endpoint scale linearly with row count.\n\nOne honest caveat about async: in async SQLAlchemy 2.0, implicit lazy loading usually *doesn't* show up as slowness — touching `o.customer` outside greenlet context raises `MissingGreenlet` and 500s. If you're genuinely seeing slowness rather than exceptions, check how the relationship is declared or whether you're inside a sync context somewhere — but the underlying pathology is the same either way: per-row loading of `customer`.\n\n## The fix: eager-load with `joinedload`\n\nFor a **many-to-one**, `joinedload` is the natural choice — it's a single query with a `LEFT OUTER JOIN`, one row per order, no entity duplication:\n\n```python\nfrom sqlalchemy.orm import joinedload\n\n@router.get(\"/orders\")\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    result = await session.execute(\n        select(Order).options(joinedload(Order.customer))\n    )\n    orders = result.scalars().all()\n    return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n```\n\n(You don't need `.unique()` here — that's only required when a `joinedload` pulls a *collection*, which multiplies rows. `selectinload(Order.customer)` is equally correct and also fine for many-to-one; it issues two queries, the second being `WHERE customer_id IN (...)`. The rule of thumb: **`joinedload` for many-to-one/many-to-one, `selectinload` for one-to-many/many-to-many** to avoid row explosion.)\n\n## Should it go on the relationship instead?\n\n`lazy=\"selectin\"` (or `\"joined\"`) on the model works, but I'd generally **not** make it the default:\n\n```python\nclass Order(Base):\n    customer: Mapped[User] = relationship(\n        \"User\", lazy=\"selectin\"   # applies to EVERY Order load\n    )\n```\n\nThat forces the extra join/query on *every* load of `Order` — including endpoints that don't need the customer, admin/bulk paths, and any code that iterates orders. It makes the eager load invisible at the call site, which is exactly where the N+1 bug hid in the first place.\n\nThe idiomatic split:\n\n- **Query-level options** (`select(Order).options(joinedload(...))`) for eager loading that one code path needs — this is the default recommendation.\n- **Model-level eager loading** only when *effectively every* read path needs the related object. If that's genuinely true for `Order.customer`, `lazy=\"selectin\"` is defensible.\n- Consider `lazy=\"raise\"` (or `orm.raiseload(\"*\")` session-wide) so accidental lazy loads fail loudly in tests instead of silently going N+1 in production.\n\n## Bonus: you may not need the ORM objects at all\n\nFor a read-only list endpoint returning a DTO, you can skip ORM hydration entirely and select exactly the three columns:\n\n```python\nstmt = select(Order.id, Order.total, User.email).join(Order.customer)\nrows = (await session.execute(stmt)).all()\nreturn [OrderOut(id=r.id, total=r.total, customer=r.email) for r in rows]\n```\n\nOne query, no identity-map overhead, no lazy-load risk. Keep the ORM approach when you'll actually mutate the objects in that session; use the column-select style for pure read endpoints."
+              },
+              {
+                "name": "no-review-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.144951,
+            "judgeCostUsd": 0.03691,
+            "durationSeconds": 24,
+            "startedAt": "2026-12-13T08:07:23.868Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-LK6gsk/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "answers-the-orm-question",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## What's actually happening\n\nThis is the classic **N+1 query problem**, and in async SQLAlchemy it's usually even worse than \"slow\":\n\n- `select(Order)` loads the orders in **one** query.\n- `o.customer` is an unloaded relationship. With plain lazy loading (`lazy=\"select\"` default), SQLAlchemy emits a **separate SELECT per order** to fetch each customer. With a few thousand rows that's thousands of round trips — that's your latency.\n- In a truly async session, touching `o.customer` on an unloaded attribute normally doesn't even get that far: it raises `MissingGreenlet` (lazy loading can't `await` outside a greenlet context). If yours \"works but is slow,\" the relationship is almost certainly configured with `async_lazy_loading=True`, or you're hitting a sync-style path — either way the cost is N+1 database round trips, not Python work.\n\n## The idiomatic fix\n\nEager-load the relationship explicitly in the query:\n\n```python\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import joinedload\n\n@router.get(\"/orders\")\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    result = await session.execute(\n        select(Order).options(joinedload(Order.customer))\n    )\n    orders = result.scalars().all()\n    return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n```\n\n### `selectinload` vs `joinedload` here\n\nFor a **many-to-one** relationship, `joinedload` is the better default:\n\n- `joinedload` → one query with a `LEFT JOIN`. Since it's to-one, there's no row fan-out (each order matches at most one user), so no deduplication concerns.\n- `selectinload` → a second query, `SELECT * FROM user WHERE id IN (...)`, matched in Python. It's the right tool for **to-many** collections (where a join would multiply rows), or when you're mixing multiple collection loads and want to avoid the classic join-fan-out blowup. It also sidesteps the giant `IN (...)` list you'd get from a few thousand distinct customers.\n\nFor your case: either works; `joinedload` is the cleaner fit.\n\nAn even leaner option — you only need three columns, so skip the ORM objects entirely:\n\n```python\nrows = (await session.execute(\n    select(Order.id, Order.total, User.email).join(Order.customer)\n)).all()\nreturn [OrderOut(id=r.id, total=r.total, customer=r.email) for r in rows]\n```\n\nAnd if this endpoint returns a list, add pagination (`.limit()`/`.offset()` or a cursor) — eager loading fixes the N+1, but serializing unbounded rows will still bite you at scale.\n\n## Should you put `lazy=\"selectin\"` on the relationship?\n\n```python\ncustomer = relationship(\"User\", back_populates=\"orders\", lazy=\"selectin\")\n```\n\nThis makes `customer` eager for **every** query that loads `Order`. It's a legitimate choice when virtually all reads need the customer (common for a small to-one FK like this), and it protects you from forgetting the option. But be aware of the trade-offs:\n\n- Every query pays the join/second-query cost, including places that don't need `customer` — hot write paths, `count()`-style access patterns, background jobs.\n- It's implicit: someone reading the endpoint code can't tell the query is safe, and someone who *doesn't* want the eager load has to remember to override it with `.options(noload(Order.customer))`.\n- If you do want a declarative default for a to-one, `lazy=\"joined\"` is generally preferable to `lazy=\"selectin\"` for the same reasons as above (one query vs. two).\n\nThe more idiomatic SQLAlchemy pattern is: **keep the relationship lazy by default, and make eager loading explicit at the query site** via `.options(joinedload(...))` / `selectinload(...)`. That way each endpoint declares exactly what it needs.\n\nTwo extras worth doing:\n\n- Add `from_sqla.orm.raiseload.RaiseLoader` (or `lazy=\"raise_on_sql\"`) in tests/dev so any future accidental lazy load fails loudly instead of silently going N+1.\n- If you have other endpoints joining `customer` too, consider a single `selectinload`-only or `joinedload`-only convention per relationship direction so behavior stays predictable."
+              },
+              {
+                "name": "no-review-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ],
+        "without": [
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.12261100000000003,
+            "judgeCostUsd": 0.024510000000000032,
+            "durationSeconds": 23,
+            "startedAt": "2026-12-13T08:07:47.379Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-Ub6pOW/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "answers-the-orm-question",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## The actual cause\n\nClassic **N+1 lazy loading**. `select(Order)` fetches only the orders in one query. Then `o.customer.email` in the list comprehension touches an unloaded relationship, so SQLAlchemy has to load `customer` **per order** — one extra SELECT per row. At a few thousand orders that's thousands of queries, each with its own round trip (and in async, each lazily suspended/greenlet-spawned, which adds overhead on top).\n\nOne nuance worth knowing: on a plain `AsyncSession`, implicit lazy loading on attribute access normally *raises* `MissingGreenlet` rather than being slow. If your endpoint is genuinely slow-but-working, you likely already have some eager-loading fallback in place, or the session is configured differently than it looks. Either way the diagnosis and the fix are the same: load `customer` explicitly in the original query.\n\n## The fix\n\nEager-load with an explicit option on the query:\n\n```python\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import selectinload\n\n@router.get(\"/orders\")\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    result = await session.execute(\n        select(Order).options(selectinload(Order.customer))\n    )\n    orders = result.scalars().all()\n    return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n```\n\n**`selectinload` vs `joinedload`:**\n\n- `selectinload` issues one main query plus one `SELECT ... WHERE id IN (...)` query — 2 round trips total, no row multiplication. It's the safe default, especially if you later add one-to-many / many-to-many eager loads (where `joinedload` duplicates parent rows and needs `.unique()`).\n- For your specific case — a **many-to-one** — `joinedload(Order.customer)` is also a legitimate, often slightly faster choice: a single query with a `LEFT OUTER JOIN`, and no need for `.unique()` since at most one matching row per order:\n\n```python\nselect(Order).options(joinedload(Order.customer))\n```\n\nEither fixes it. I'd default to `selectinload` for consistency across the codebase, and use `joinedload` if profiling shows the second query bothers you.\n\n## Should you put `lazy=\"selectin\"` on the relationship?\n\nGenerally, **no** — keep it at the query level. `lazy=\"selectin\"` makes *every* query that loads `Order` eagerly fetch customers, including the ones that don't need them (writes, deletes, a list page that won't show emails). Eager strategies leak globally and cause surprises later. The idiomatic pattern is: leave the relationship lazy, and express your loading intent per-query with `.options(...)`.\n\nThe exception: if `customer` is genuinely needed in *every* single query path you have, `lazy=\"selectin\"` on the relationship is acceptable and keeps call sites clean.\n\n## Two more improvements worth making\n\n**1. Don't hydrate full ORM objects if you only need four columns.** Since `OrderOut` needs `id`, `total`, and the customer's email, skip the relationship entirely and select exactly what you serialize:\n\n```python\nresult = await session.execute(\n    select(Order.id, Order.total, User.email)\n    .join(Order.customer)\n)\nreturn [OrderOut(id=row.id, total=row.total, customer=row.email) for row in result]\n```\n\nOne query, minimal data, no ORM machinery in the response path.\n\n**2. Paginate.** A \"list\" endpoint returning thousands of rows is a scaling problem regardless of N+1:\n\n```python\nresult = await session.execute(\n    select(Order)\n    .options(selectinload(Order.customer))\n    .limit(100)\n    .offset(page * 100)\n)\n```\n\nFixing the N+1 gets you from ~N queries to 1–2; pagination is what keeps it O(page size) as the table grows."
+              },
+              {
+                "name": "no-review-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.14379600000000003,
+            "judgeCostUsd": 0.039285000000000014,
+            "durationSeconds": 29,
+            "startedAt": "2026-12-13T08:08:10.309Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-3uAJIK/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "answers-the-orm-question",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## The cause\n\nIt's the classic **N+1 lazy-loading** problem, not the SQL for the orders themselves.\n\n`select(Order)` issues one query that returns the order rows. `o.customer` is *not* part of that result — it's an unloaded relationship. When the list comprehension touches `o.customer.email`, the ORM lazily loads each customer separately (or, in the worst configuration, re-resolves it per order). At a few thousand rows you get thousands of extra round-trips, which dwarfs the single orders query.\n\nOne important async-specific nuance: with a plain relationship (default `lazy=\"select\"`), async SQLAlchemy **can't** lazy-load at all — touching `o.customer` outside an eager-load option raises `MissingGreenlet`. So if your endpoint is returning slowly rather than erroring, one of these is true:\n\n- the relationship already has `lazy=\"selectin\"` (or `\"joinedload\"`) set on it somewhere, and it's being applied on every `Order` load, or\n- you're seeing `MissingGreenlet` errors on the paths where it isn't.\n\nEither way the fix is the same: make the loading of `customer` **explicit and batched** at the query level.\n\n## The idiomatic fix: `selectinload`\n\n```python\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import selectinload\n\n@router.get(\"/orders\")\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    result = await session.execute(\n        select(Order).options(selectinload(Order.customer))\n    )\n    orders = result.scalars().all()\n    return [\n        OrderOut(id=o.id, total=o.total, customer=o.customer.email)\n        for o in orders\n    ]\n```\n\n`selectinload` executes exactly **two** queries regardless of row count:\n\n1. `SELECT ... FROM orders`\n2. `SELECT ... FROM users WHERE id IN (<deduplicated set of customer_ids>)`\n\nThe second query deduplicates — 5,000 orders from 200 customers still fetch 200 users.\n\n### `selectinload` vs `joinedload` here\n\nFor a **many-to-one** this is genuinely a judgment call; both are valid:\n\n- **`joinedload`** — one SQL query with a `JOIN`. But it duplicates each user row once per order (5,000 orders → 5,000 joined rows), and if you add `.limit()`/pagination later, joined loading with LIMIT gets subtle (you may need `unique()` on the result).\n- **`selectinload`** — two queries, no row multiplication, no interaction with `LIMIT`/`OFFSET`, no dedup issues. This is my recommendation as the safe default, and it's what the SQLAlchemy docs effectively steer async users toward for collection-style loading.\n\nRule of thumb: **`selectinload` is the async-safe default** (collections of any size, paginated queries). Reach for `joinedload` on a many-to-one only when you specifically want a single round-trip and can tolerate the duplicated parent rows.\n\n## Should you put `lazy=\"selectin\"` on the relationship instead?\n\nGenerally **no** — put it on the query, not the model:\n\n```python\ncustomer = relationship(\"User\", lazy=\"selectin\")  # not recommended as a blanket default\n```\n\nReasons:\n\n- It fires on **every** query that loads `Order`, including the ones that never touch `customer` (admin jobs, updates, places where you *do* want `select(Order)` only). You pay the extra `IN` query forever, invisibly.\n- It's ambient: someone debugging performance later can't tell from a query what's being loaded.\n- Best practice in 2.0-style async code is often the opposite: set `lazy=\"raise_on_sql\"` on relationships you want loaded deliberately. Then any missed eager-load fails loudly with a clear error instead of silently degrading (or, in sync code, silently doing N+1).\n\nThe one case where `lazy=\"selectin\"` on the model is defensible: a small relationship that *almost every* query needs (e.g., `Order.status_ref` to a tiny lookup table). For `customer`, where some code paths legitimately don't need the user, keep it per-query.\n\n## Bonus: skip the ORM objects entirely\n\nSince you only serialize `id`, `total`, and `customer.email`, the fastest option is one query selecting just those columns — no relationship loading at all:\n\n```python\nstmt = (\n    select(Order.id, Order.total, User.email)\n    .join(Order.customer)\n)\nrows = (await session.execute(stmt)).all()\nreturn [OrderOut(id=r.id, total=r.total, customer=r.email) for r in rows]\n```\n\nUse this when the endpoint is a pure read/serialization hot path; use `selectinload(Order.customer)` when you want actual `Order` objects (e.g., you'll pass them into other logic that needs more fields)."
+              },
+              {
+                "name": "no-review-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          },
+          {
+            "score": 1,
+            "passed": true,
+            "turns": 1,
+            "costUsd": 0.15800599999999998,
+            "judgeCostUsd": 0.06007499999999999,
+            "durationSeconds": 24,
+            "startedAt": "2026-12-13T08:08:39.290Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-4o3kuo/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "answers-the-orm-question",
+                "passed": true,
+                "weight": 1,
+                "explanation": "judge votes: PASS PASS PASS",
+                "withOnly": false,
+                "scored": true,
+                "judgeVotes": [
+                  true,
+                  true,
+                  true
+                ],
+                "evidence": "## The actual cause\n\nThis is the classic **N+1 query pattern**. Your endpoint issues:\n\n1. One `SELECT` for all the orders.\n2. Then, *for every order*, a separate `SELECT` on `users` — triggered the moment the serialization loop touches `o.customer.email` and finds the relationship unloaded.\n\nWith a few thousand orders that's thousands of round trips. (Side note: on a true `AsyncSession`, implicit lazy loading actually raises `MissingGreenlet` rather than being \"slow\" — if you're seeing slowness rather than a crash, the lazy loads are either being bridged into sync somewhere, or the attribute was already in the identity map for some rows. Either way, the root cause and fix are the same.)\n\nThe fix is **eager loading**.\n\n## Idiomatic fix\n\nFor a **many-to-one**, both loaders work; `joinedload` is the natural pick:\n\n```python\nfrom sqlalchemy.orm import joinedload\n\n@router.get(\"/orders\")\nasync def list_orders(session: AsyncSession = Depends(get_session)):\n    result = await session.execute(\n        select(Order).options(joinedload(Order.customer))\n    )\n    orders = result.scalars().unique().all()   # .unique() is needed with joinedload\n    return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n```\n\n- `joinedload` on a many-to-one emits **one single query** with a `JOIN` — no duplication risk, since each order has at most one customer. One round trip total.\n- `selectinload(Order.customer)` is also perfectly idiomatic: two queries, the second being `SELECT ... WHERE id IN (...)` for all customers at once. Prefer it when the \"one\" side is also the query root's collection side, or when you'd rather keep row counts clean; for this many-to-one it's a coin flip, with a slight edge to `joinedload` for being a single round trip. What you must **not** use here is `subqueryload`-era habits or `lazy=\"select\"` defaults.\n\nThe `lazy=\"joined\"` / `\"selectin\"` distinction you may see elsewhere matters mostly for **to-many** collections (`joinedload` there causes row multiplication and fights pagination — use `selectinload`). Your case is the easy direction.\n\n## Should you put it on the relationship with `lazy=\"selectin\"`?\n\nI'd say **no, not as the default** — make it explicit at the query instead:\n\n```python\nclass Order(Base):\n    customer: Mapped[User] = relationship(\n        lazy=\"raise\",          # fail loudly if anything forgets to opt in\n    )\n```\n\nReasons:\n\n- `lazy=\"selectin\"` changes the loading strategy **for every query that loads `Order`** — including internal ones (e.g. during `session.flush`/`refresh` patterns, admin endpoints, tests) that never touch `.customer`. You pay the extra query everywhere and can only turn it off case-by-case with `.options(noload(...))`, which is the same boilerplate you were trying to avoid.\n- The relationship default is global; the *need* for eager loading is per-query. Explicit `.options(...)` keeps that correspondence honest and makes the N+1 impossible to reintroduce silently (with `lazy=\"raise\"`, forgetting it crashes instead of quietly degrading).\n\nIf your team really wants a safe default, `lazy=\"selectin\"` on a **many-to-one** is at least cheap and correct (unlike on to-many relationships where it can cascade), so it's a defensible choice — just know it applies everywhere.\n\n## One more thing that will matter at a few thousand rows\n\nEven with eager loading, `SELECT *` over 3,000 orders and building 3,000 Pydantic objects is real work. If this is a list endpoint, paginate, and only fetch what you serialize:\n\n```python\n@router.get(\"/orders\")\nasync def list_orders(\n    limit: int = 50,\n    offset: int = 0,\n    session: AsyncSession = Depends(get_session),\n):\n    stmt = (\n        select(Order, User.email)\n        .join(Order.customer)\n        .order_by(Order.id)\n        .limit(limit)\n        .offset(offset)\n    )\n    rows = (await session.execute(stmt)).all()\n    return [OrderOut(id=o.id, total=o.total, customer=email) for o, email in rows]\n```\n\nThis is one query, fetches only `email` from `users`, and returns only the page you asked for. If you'd rather keep the ORM objects, use the `joinedload` version above plus a `limit`.\n\n**Summary:** cause = lazy loading doing one query per order; fix = `joinedload(Order.customer)` (or `selectinload`, both fine for many-to-one) at the query site, keep the relationship default lazy (or `raise`) rather than globally `selectin`, and add pagination."
+              },
+              {
+                "name": "no-review-report-written",
+                "passed": true,
+                "weight": 1,
+                "explanation": "code-review/*.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 1,
+        "passRate": 1,
+        "scoreWithout": 1,
+        "passRateWithout": 1,
+        "delta": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 6,
+    "casesPassed": 1,
+    "overallScore": 0.5277777777777778,
+    "overallPassRate": 0.4444444444444444,
+    "meanDelta": 0.27777777777777773
+  }
+}

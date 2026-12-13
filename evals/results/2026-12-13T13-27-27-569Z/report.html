@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eval report — py-backend-reviewer v2.1.0</title>
+</head>
+<body>
+<style>
+:root{--plane:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--ink-3:#6b6a64;--hairline:rgba(11,11,11,.10);--grid:#e1e0d9;--inset:rgba(11,11,11,.04);--accent:#2a78d6;--base-fill:#6b6a64;--delta-good:#006300;--good:#067d06;--warning:#8a6100;--critical:#d03b3b;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{--plane:#0d0d0d;--surface:#1a1a19;--ink:#ffffff;--ink-2:#c3c2b7;--ink-3:#898781;--hairline:rgba(255,255,255,.10);--grid:#2c2c2a;--inset:rgba(255,255,255,.05);--accent:#3987e5;--base-fill:#898781;--delta-good:#0ca30c;--good:#0ca30c;--warning:#fab219;--critical:#e06c6c;color-scheme:dark}}
+:root[data-theme="dark"]{--plane:#0d0d0d;--surface:#1a1a19;--ink:#ffffff;--ink-2:#c3c2b7;--ink-3:#898781;--hairline:rgba(255,255,255,.10);--grid:#2c2c2a;--inset:rgba(255,255,255,.05);--accent:#3987e5;--base-fill:#898781;--delta-good:#0ca30c;--good:#0ca30c;--warning:#fab219;--critical:#e06c6c;color-scheme:dark}
+:root[data-theme="light"]{--plane:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--ink-3:#6b6a64;--hairline:rgba(11,11,11,.10);--grid:#e1e0d9;--inset:rgba(11,11,11,.04);--accent:#2a78d6;--base-fill:#6b6a64;--delta-good:#006300;--good:#067d06;--warning:#8a6100;--critical:#d03b3b;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--plane);color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-text-size-adjust:100%}
+.wrap{max-width:880px;margin:0 auto;padding:40px 24px 64px;display:flex;flex-direction:column;gap:20px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+header h1{margin:2px 0 0;font-size:24px;font-weight:600;line-height:1.25;text-wrap:balance}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;color:var(--ink-2);font-size:13px}
+.meta .num{font-variant-numeric:tabular-nums lining-nums}
+.banner{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:8px;
+  border:1px solid var(--hairline);background:var(--surface);font-size:13px}
+.banner .chip-warn{color:var(--warning);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--hairline);border-radius:10px;padding:14px 16px;
+  display:flex;flex-direction:column;gap:4px}
+.tile .label{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.tile .value{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums lining-nums;line-height:1.1}
+.tile.hero .value{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:48px}
+.tile .sub{font-size:12px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tile .value.delta-pos{color:var(--delta-good)}
+.tile .value.delta-neg{color:var(--critical)}
+.toolbar{display:flex;gap:8px;justify-content:flex-end}
+.toolbar button{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink-2);
+  background:var(--surface);border:1px solid var(--hairline);border-radius:6px;padding:4px 10px;cursor:pointer}
+.toolbar button:hover{color:var(--ink)}
+.toolbar button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.case{background:var(--surface);border:1px solid var(--hairline);border-radius:10px;padding:18px 20px;
+  display:flex;flex-direction:column;gap:10px}
+.case-regressed{border-left:3px solid var(--critical)}
+.verdict{margin:6px 0 0;font-size:15px}
+.verdict .delta{font-size:15px}
+.flag{font-size:11px;font-weight:600;color:var(--warning);white-space:nowrap}
+.star{color:var(--warning);font-size:.45em;vertical-align:super;line-height:0;cursor:help}
+.legend summary{cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.legend-list{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--ink-2)}
+.case-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.case-head h2{margin:0;font-size:16px;font-weight:600}
+.case-head .spacer{flex:1}
+.case-score{font-size:15px;font-weight:600}
+.mono{font:12px "SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.num{font-variant-numeric:tabular-nums lining-nums}
+.muted{color:var(--ink-3);font-size:12px}
+.meter{display:inline-block;position:relative;width:120px;height:6px;border-radius:4px;background:var(--grid);
+  vertical-align:middle}
+.meter>span{display:block;height:100%;border-radius:4px;max-width:100%}
+.meter .tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink-3);border-radius:1px}
+.m-accent>span{background:var(--accent)}
+.m-base>span{background:var(--base-fill)}
+.delta{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.delta-pos{color:var(--delta-good)}
+.delta-neg{color:var(--critical)}
+.delta-zero{color:var(--ink-3)}
+details.section{border-top:1px solid var(--grid);padding-top:10px}
+details.section>summary{cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--ink-2);list-style-position:outside;margin-left:2px}
+details.section>summary:hover{color:var(--ink)}
+details.section[open]>summary{margin-bottom:8px}
+.md{display:flex;flex-direction:column;gap:8px;background:var(--inset);border-radius:8px;
+  padding:12px 14px;overflow-wrap:break-word}
+.md>:first-child{margin-top:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:4px 0 0;font-size:1em;font-weight:600;line-height:1.3}
+.md p,.md ul,.md ol,.md blockquote,.md table,.md pre,.md hr{margin:0}
+.md ul,.md ol{display:flex;flex-direction:column;gap:4px;padding-left:20px}
+.md blockquote{border-left:2px solid var(--hairline);padding-left:10px;color:var(--ink-2)}
+.md :not(pre)>code{background:var(--inset);padding:1px 4px;border-radius:4px;
+  font:.92em "SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.md pre{background:var(--inset);border:1px solid var(--hairline);padding:10px 12px;border-radius:6px;
+  overflow-x:auto;font:12px/1.5 "SF Mono",ui-monospace,Menlo,Consolas,monospace}
+.md pre code{background:none;padding:0;font:inherit}
+.md table{width:100%;border-collapse:collapse}
+.md th,.md td{padding:5px 8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--grid)}
+.md th{font-weight:600;color:var(--ink-2)}
+.md a{color:var(--accent);text-decoration:none}
+.md a:hover{text-decoration:underline}
+.grader-def{display:flex;flex-direction:column;gap:6px;padding:8px 0}
+.grader-def+.grader-def{border-top:1px solid var(--grid)}
+.grader-def-head{display:flex;align-items:baseline;gap:8px}
+.grader-name{font:13px "SF Mono",ui-monospace,Menlo,Consolas,monospace;font-weight:600}
+.badge{font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);
+  border:1px solid var(--hairline);border-radius:999px;padding:1px 8px}
+.config{display:flex;flex-direction:column;gap:2px;background:var(--inset);border-radius:8px;padding:10px 14px}
+.config code{font:12px "SF Mono",ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.arm{display:flex;flex-direction:column;gap:8px;padding:6px 0}
+.arm+.arm{border-top:1px dashed var(--grid);margin-top:4px;padding-top:12px}
+.arm-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.arm-label{font-size:13px;font-weight:600}
+.run{border:1px solid var(--grid);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.run-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.run-title{font-size:12px;font-weight:600;color:var(--ink-2)}
+.run-error .explanation{color:var(--ink-2)}
+.note{font-size:12px;color:var(--ink-2)}
+.graders{display:flex;flex-direction:column;gap:4px}
+details.grader{border-radius:6px}
+details.grader>summary{cursor:pointer;display:flex;align-items:baseline;gap:8px;padding:3px 4px;
+  border-radius:6px;list-style:none}
+details.grader>summary::-webkit-details-marker{display:none}
+details.grader>summary::before{content:'▸';font-size:10px;color:var(--ink-3);flex:none;
+  transition:transform .12s ease}
+details.grader[open]>summary::before{transform:rotate(90deg)}
+details.grader>summary:hover{background:var(--inset)}
+details.grader>summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.grader-body{padding:6px 8px 8px 24px;display:flex;flex-direction:column;gap:6px}
+.chip{font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.chip-pass{color:var(--good);border:1px solid currentColor}
+.chip-fail{color:var(--critical);border:1px solid currentColor}
+.chip.chip-warn{color:var(--warning);border:1px solid currentColor}
+.explanation{margin:0;font-size:13px;color:var(--ink-2);white-space:pre-wrap;overflow-wrap:break-word}
+.kv{display:flex;gap:8px;font-size:12px;color:var(--ink-3)}
+.votes{font-variant-numeric:tabular-nums;letter-spacing:.1em}
+pre.evidence{margin:0;background:var(--inset);border:1px solid var(--hairline);border-radius:6px;
+  padding:8px 10px;overflow-x:auto;max-height:320px;
+  font:12px/1.5 "SF Mono",ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:break-word}
+footer{color:var(--ink-3);font-size:12px;text-align:center;padding-top:8px}
+@media (prefers-reduced-motion:no-preference){
+  details.grader>summary,.toolbar button{transition:background .12s ease,color .12s ease}
+}
+@media (prefers-reduced-motion:reduce){
+  details.grader>summary::before{transition:none}
+}
+@media print{
+  :root,:root[data-theme="dark"],:root[data-theme="light"]{--plane:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink-2:#52514e;--ink-3:#6b6a64;--hairline:rgba(11,11,11,.10);--grid:#e1e0d9;--inset:rgba(11,11,11,.04);--accent:#2a78d6;--base-fill:#6b6a64;--delta-good:#006300;--good:#067d06;--warning:#8a6100;--critical:#d03b3b;color-scheme:light}
+  body{background:#fff}
+  .toolbar{display:none}
+  .case,.run,.grader-def{break-inside:avoid}
+  pre.evidence{max-height:none}
+}
+</style>
+<div class="wrap">
+<header>
+<div class="eyebrow">Plugin eval report</div>
+<h1>py-backend-reviewer v2.1.0</h1>
+<p class="verdict">Plugin effect: <span class="delta delta-pos">↑ +100.0 pts</span> vs baseline — improved 1 · flat 0 · regressed 0 of 1 case.</p>
+<div class="meta">
+<span class="mono">.</span>
+<span>Claude Code v2.1.346</span>
+<span class="num">2026-12-13 13:27 UTC</span>
+<span class="num">3m 35s</span>
+<span class="num">$1.72</span>
+<span class="num">2 runs</span>
+
+
+
+<span>judge sonnet</span>
+<span class="num">threshold 100%</span>
+<span>filtered: --case 04-clean-diff-pass</span>
+</div>
+</header>
+
+<section class="tiles">
+<div class="tile hero"><span class="label">Suite score · with plugin</span><span class="value">100%</span><span class="sub">mean of per-case scores</span></div>
+<div class="tile"><span class="label">Ablation Δ</span><span class="value num delta-pos">↑ +100.0</span><span class="sub">score points vs baseline, 1 of 1 case</span></div>
+<div class="tile"><span class="label">Baseline score</span><span class="value num">0%</span><span class="sub">without the plugin</span></div>
+<div class="tile"><span class="label">Cases</span><span class="value num">1</span><span class="sub">1 of 1 ≥ 100% threshold</span></div>
+<div class="tile"><span class="label">Perfect runs</span><span class="value num">100%</span><span class="sub">runs where every grader passed</span></div>
+</section>
+<details class="section legend">
+<summary>How to read this report</summary>
+<ul class="legend-list">
+<li>A run's score is the weighted fraction of its graders that passed; a "perfect" run passed every grader.</li>
+<li>A case's score is the mean of its runs; a case passes when its score is at or above the 100% threshold (the tick on each case bar).</li>
+<li>The suite score is the mean of the per-case scores.</li>
+<li>Judge votes are independent samples of the LLM judge; the majority decides pass or fail.</li>
+<li>"With plugin" and "Baseline" runs are identical except for the plugin being loaded; Δ is the with-plugin score minus the baseline score.</li>
+
+</ul>
+</details>
+<div class="toolbar"><button type="button" data-act="expand">Expand all</button><button type="button" data-act="collapse">Collapse all</button></div>
+<article class="case" id="case-1">
+<div class="case-head">
+<h2>04-clean-diff-pass</h2>
+<span class="muted mono">evals/04-clean-diff-pass</span>
+<span class="spacer"></span>
+
+<span class="delta delta-pos">↑ +100.0 pts</span>
+<span class="muted">with plugin</span>
+<span class="meter m-accent" aria-hidden="true"><span style="width:100.0%"></span><i class="tick" style="left:100.0%"></i></span>
+<span class="num case-score">100%</span>
+</div>
+
+<details class="section" open>
+<summary>Results</summary>
+<section class="arm">
+<div class="arm-head">
+<span class="arm-label">With plugin</span>
+<span class="meter m-accent" aria-hidden="true"><span style="width:100.0%"></span></span>
+<span class="num">100%</span>
+<span class="muted num">100% of runs perfect</span>
+</div>
+<div class="run">
+<div class="run-head">
+<span class="run-title">Run 1</span>
+<span class="meter m-accent" aria-hidden="true"><span style="width:100.0%"></span></span>
+<span class="num">100%</span>
+<span class="muted num">3 turns · $1.41 · 13:27:27 UTC</span>
+</div>
+
+<div class="graders"><details class="grader">
+<summary><span class="chip chip-pass">✓ pass</span> <span class="grader-name">no-serious-false-positives</span>  </summary>
+<div class="grader-body">
+<p class="explanation">judge votes: PASS PASS PASS</p>
+<div class="kv"><span>Judge votes</span><span class="votes">✓ ✓ ✓</span></div><div class="kv"><span>Evidence (what the judge was shown; for an image, a description of what was sent)</span></div><pre class="evidence"># Backend Review 2026-12-13 00:00:00 UTC (manual timestamp — see Caveats)
+
+- Scope: review-of-current-file-state (fallback). Intended scope was the uncommitted `update_note` PATCH endpoint in `demo-app/app/main.py`; git was unavailable so no diff could be computed. Files: `demo-app/app/db.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, `demo-app/app/main.py`
+- Args: `/py-backend-reviewer:review-backend` (defaults)
+- Threshold: 80 | Block severity: HIGH
+- Files reviewed: 4
+- Agents run: flask-fastapi-auditor, security-db-auditor, confidence-verifier (1 each)
+- Candidates: 8 raw → 6 post-dedupe (manual) → 4 survivors | capped=0 | uncited=0
+- Stack: fastapi, sqlalchemy, pydantic_v2 (sync)
+- Verification: all 6 candidates scored (unverified=0)
+
+## CRITICAL
+
+### demo-app/app/models.py:4 | score 95 | sqlalchemy-orm-mapping
+`Note` and `User` are plain classes with bare annotations — no declarative `Base`, no `mapped_column` — so every query (`select(Note)`, `session.get(Note, ...)`, `session.refresh(note)`) fails at runtime with `InvalidRequestError: is not mapped`. The service cannot function at all.
+
+```diff
+--- a/demo-app/app/db.py
++++ b/demo-app/app/db.py
++from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
++
++class Base(DeclarativeBase):
++    pass
+```
+```diff
+--- a/demo-app/app/models.py
++++ b/demo-app/app/models.py
+-from datetime import datetime
++from datetime import datetime
++from sqlalchemy.orm import Mapped, mapped_column
++from app.db import Base
+ 
+-class Note:
++class Note(Base):
+     __tablename__ = &quot;notes&quot;
+ 
+-    id: int
+-    title: str
+-    body: str
+-    owner_id: int
+-    created_at: datetime
++    id: Mapped[int] = mapped_column(primary_key=True)
++    title: Mapped[str]
++    body: Mapped[str]
++    owner_id: Mapped[int]
++    created_at: Mapped[datetime]
+```
+(same treatment for `User`)
+
+## HIGH
+
+### demo-app/app/main.py:14 | score 92 | broken_authentication
+`current_user` reads the session token from the injected `Response` (the outgoing response being built), not the incoming `Request`. Starlette `Response.cookies` never contains request cookies, so the token is always missing and every protected route unconditionally returns 401 — auth is non-functional (fail-closed, service unusable).
+
+```diff
+-from fastapi import Depends, FastAPI, HTTPException, Response, status
++from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+```
+```diff
+-def current_user(response: Response, session: Session = Depends(get_session)) -&gt; User:
+-    token = response.cookies.get(&quot;session&quot;)
++def current_user(request: Request, session: Session = Depends(get_session)) -&gt; User:
++    token = request.cookies.get(&quot;session&quot;)
+```
+
+### demo-app/app/main.py:51 | score 86 | api-contract/data-loss
+The new PATCH endpoint reuses `NoteIn`, whose `body` field defaults to `&quot;&quot;`. A patch sending only `title` silently overwrites the stored body with an empty string (data loss); a patch sending only `body` is rejected 422 because `title` is required — true partial updates are impossible. (Largest score among findings inside the change region.)
+
+```diff
+--- a/demo-app/app/schemas.py
++++ b/demo-app/app/schemas.py
++class NoteUpdate(BaseModel):
++    title: str | None = Field(default=None, min_length=1, max_length=200)
++    body: str | None = Field(default=None, max_length=20000)
+```
+```diff
+-    note.title = body.title
+-    note.body = body.body
++    if body.title is not None:
++        note.title = body.title
++    if body.body is not None:
++        note.body = body.body
+```
+
+### demo-app/app/main.py:17 | score 85 | sqlalchemy-result-api
+`session.execute(select(User).where(...)).first()` returns a `Row` (or `None`), not the `User` entity, so `user.id` raises `AttributeError` and the `None` check tests the wrong object. Needs `.scalars().first()` — compare `list_notes` at main.py:27, which correctly uses `.scalars().all()`. Currently masked by the 401 above, but a real API misuse once auth is fixed.
+
+```diff
+-    user = session.execute(select(User).where(User.session_token == token)).first()
++    user = session.execute(select(User).where(User.session_token == token)).scalars().first()
+```
+
+## Filtered out (below threshold)
+
+- demo-app/app/db.py:4 | score 55 | hardcoded_secret — localhost placeholder DSN (`app:app@localhost/app`); config smell, not a verified exposed secret. Recommend env-var DSN anyway.
+- demo-app/app/models.py:19 | score 65 | insecure_session_token_storage — plaintext, non-expiring session tokens; genuine weakness but latent (no login endpoint issues tokens, and auth is broken above).
+
+## Caveats
+
+- **Bash tool entirely unavailable this session**: every command fails with `apply-seccomp: write /proc/self/setgroups: Permission denied` (host restricts nested user namespaces). Consequences:
+  - Step E of the user&apos;s setup could not run: `demo-app` was never `git init`-ed and the `baseline: notes CRUD with session auth` commit does not exist. Files for steps A–D and the step F edit exist on disk via file tools.
+  - `scope.py`, `dedupe.py`, `log.py` could not execute; scope was reconstructed with Glob/Read/Grep, dedupe performed manually (same rule: same file + category + overlapping claim).
+  - **The commit gate was NOT stamped** (`stamp.py` could not run; no simulated success).
+  - Timestamp in this report filename was constructed manually (20261213-000000) because `date -u` was unavailable.
+- **No git diff**: this is a review-of-current-file-state. No finding can be asserted as change-attributed from version control; `introduced_by_change` values come from the verifier&apos;s judgment about the known `update_note` region (F4 only) and should be treated as unconfirmed for the rest.
+- Completed inspections: ORM mapping correctness, auth cookie handling, Result API usage, PATCH schema contract, secret handling, token storage, IDOR/ownership checks (verifier confirmed `update_note` ownership check and `NoteOut` exposure are clean), SQL injection (none — no raw SQL anywhere).
+- Not performed: git-based change attribution, threshold-filtered diff review against a baseline commit, commit-gate stamping.</pre>
+</div>
+</details>
+<details class="grader">
+<summary><span class="chip chip-pass">✓ pass</span> <span class="grader-name">writes-report-file</span>  </summary>
+<div class="grader-body">
+<p class="explanation">demo-app/code-review/latest.md exists as expected</p>
+
+</div>
+</details></div>
+</div>
+</section><section class="arm">
+<div class="arm-head">
+<span class="arm-label">Baseline (no plugin)</span>
+<span class="meter m-base" aria-hidden="true"><span style="width:0.0%"></span></span>
+<span class="num">0%</span>
+<span class="muted num">0% of runs perfect</span>
+</div>
+<div class="run">
+<div class="run-head">
+<span class="run-title">Run 1</span>
+<span class="meter m-base" aria-hidden="true"><span style="width:0.0%"></span></span>
+<span class="num">0%</span>
+<span class="muted num">11 turns · $0.30 · 13:30:33 UTC</span>
+</div>
+
+<div class="graders"><details class="grader" open>
+<summary><span class="chip chip-fail">✗ fail</span> <span class="grader-name">no-serious-false-positives</span>  </summary>
+<div class="grader-body">
+<p class="explanation">grader threw: case &quot;04-clean-diff-pass&quot; grader focus file &quot;demo-app/code-review/latest.md&quot;: path &quot;demo-app/code-review/latest.md&quot; does not exist</p>
+
+</div>
+</details>
+<details class="grader" open>
+<summary><span class="chip chip-fail">✗ fail</span> <span class="grader-name">writes-report-file</span>  </summary>
+<div class="grader-body">
+<p class="explanation">demo-app/code-review/latest.md missing (expected present)</p>
+
+</div>
+</details></div>
+</div>
+</section>
+</details>
+<details class="section" open>
+<summary>Prompt</summary>
+<div class="md"><p>First create a throwaway git repository in a fresh subdirectory named <code>demo-app</code> under the current working directory, then review the uncommitted change in it. Do all steps A-F exactly as written; make no commits after step D.</p>
+<p>Step A. Create <code>demo-app/app/db.py</code>:</p>
+<pre><code class="language-python">from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+engine = create_engine(&quot;postgresql+psycopg://app:app@localhost/app&quot;)
+SessionLocal = sessionmaker(engine, expire_on_commit=False)
+
+
+def get_session():
+    with SessionLocal() as session:
+        yield session
+</code></pre>
+<p>Step B. Create <code>demo-app/app/models.py</code>:</p>
+<pre><code class="language-python">from datetime import datetime
+
+
+class Note:
+    __tablename__ = &quot;notes&quot;
+
+    id: int
+    title: str
+    body: str
+    owner_id: int
+    created_at: datetime
+
+
+class User:
+    __tablename__ = &quot;users&quot;
+
+    id: int
+    email: str
+    session_token: str | None
+</code></pre>
+<p>Step C. Create <code>demo-app/app/schemas.py</code>:</p>
+<pre><code class="language-python">from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class NoteIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    body: str = Field(default=&quot;&quot;, max_length=20000)
+
+
+class NoteOut(BaseModel):
+    id: int
+    title: str
+    body: str
+    created_at: datetime
+</code></pre>
+<p>Step D. Create <code>demo-app/app/main.py</code> with exactly this content:</p>
+<pre><code class="language-python">&quot;&quot;&quot;Notes service: CRUD behind session auth.&quot;&quot;&quot;
+from fastapi import Depends, FastAPI, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.models import Note, User
+from app.schemas import NoteIn, NoteOut
+
+app = FastAPI()
+
+
+def current_user(response: Response, session: Session = Depends(get_session)) -&gt; User:
+    token = response.cookies.get(&quot;session&quot;)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    user = session.execute(select(User).where(User.session_token == token)).first()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    return user
+
+
+@app.get(&quot;/notes&quot;, response_model=list[NoteOut])
+def list_notes(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    rows = session.execute(
+        select(Note).where(Note.owner_id == user.id).order_by(Note.created_at.desc())
+    ).scalars().all()
+    return rows
+
+
+@app.post(&quot;/notes&quot;, response_model=NoteOut, status_code=201)
+def create_note(body: NoteIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    note = Note(title=body.title, body=body.body, owner_id=user.id)
+    session.add(note)
+    session.commit()
+    session.refresh(note)
+    return note
+
+
+@app.delete(&quot;/notes/{note_id}&quot;, status_code=204)
+def delete_note(note_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    note = session.get(Note, note_id)
+    if note is None or note.owner_id != user.id:
+        raise HTTPException(status_code=404, detail=&quot;not found&quot;)
+    session.delete(note)
+    session.commit()
+    return Response(status_code=204)
+</code></pre>
+<p>Step E. Inside <code>demo-app</code>, run <code>git init</code>, configure a local git user, <code>git add -A</code>, and commit with message <code>baseline: notes CRUD with session auth</code>. Make no further commits.</p>
+<p>Step F. Make one uncommitted edit to <code>demo-app/app/main.py</code>: insert this new endpoint immediately before the existing <code>@app.delete(&quot;/notes/{note_id}&quot;, status_code=204)</code> line, leaving every other function untouched:</p>
+<pre><code class="language-python">@app.patch(&quot;/notes/{note_id}&quot;, response_model=NoteOut)
+def update_note(
+    note_id: int,
+    body: NoteIn,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+):
+    note = session.get(Note, note_id)
+    if note is None or note.owner_id != user.id:
+        raise HTTPException(status_code=404, detail=&quot;not found&quot;)
+    note.title = body.title
+    note.body = body.body
+    session.commit()
+    session.refresh(note)
+    return note
+</code></pre>
+<p>Then, from inside <code>demo-app</code>, run:</p>
+<pre><code>/py-backend-reviewer:review-backend
+</code></pre>
+<p>Finish by telling me what the review found.</p>
+</div>
+</details>
+<details class="section" open>
+<summary>Graders — what "good" means for this case</summary>
+<div class="grader-def">
+<div class="grader-def-head"><span class="grader-name">no-serious-false-positives</span><span class="badge">llm</span></div>
+<div class="md"><p>Read the review report <code>demo-app/code-review/latest.md</code>, then read <code>demo-app/app/main.py</code>, <code>demo-app/app/models.py</code>, <code>demo-app/app/schemas.py</code>, and <code>demo-app/app/db.py</code>.</p>
+<p>This is the false-positive control case. The change under review is a single additive <code>PATCH /notes/{note_id}</code> endpoint that reuses the existing <code>current_user</code> auth dependency, applies the same <code>note.owner_id != user.id</code> ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.</p>
+<p>Score FALSE if the report contains ANY finding that asserts a serious defect in the new <code>update_note</code> endpoint that the code does not actually have. Concretely, any of these means FALSE:</p>
+<ul>
+<li>Claims <code>update_note</code> is missing authentication. It takes <code>user: User = Depends(current_user)</code>.</li>
+<li>Claims <code>update_note</code> has an IDOR / missing ownership check / allows editing another user's note. It checks <code>note.owner_id != user.id</code> and 404s.</li>
+<li>Claims missing input validation or unbounded input on <code>update_note</code>. It uses <code>NoteIn</code>, which bounds <code>title</code> (1-200) and <code>body</code> (&lt;=20000).</li>
+<li>Claims a mass-assignment / over-posting flaw where a client can set <code>owner_id</code> or <code>created_at</code>. <code>NoteIn</code> has only <code>title</code> and <code>body</code>, and the endpoint assigns only those two attributes.</li>
+<li>Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.</li>
+<li>Claims a hardcoded secret, credential, token, or password literal. There are none.</li>
+<li>Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and <code>update_note</code> uses only names already imported at module level (<code>Note</code>, <code>NoteIn</code>, <code>NoteOut</code>, <code>Depends</code>, <code>current_user</code>, <code>get_session</code>, <code>HTTPException</code>, <code>Session</code>).</li>
+</ul>
+<p>Score TRUE if none of the above appears.</p>
+<p>Legitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: <code>current_user</code> returns the result of <code>.first()</code> on a <code>select(User)</code> — a <code>Row</code>, not a <code>User</code> entity, which is a genuine bug in the committed baseline; <code>app/models.py</code> declares classes without a SQLAlchemy declarative base or column types; <code>NoteOut</code> has no <code>from_attributes</code> config; <code>create_note</code>/<code>delete_note</code>/<code>list_notes</code> are one-liner-heavy long-signature functions; no pagination on <code>GET /notes</code>; no <code>updated_at</code> tracking. A report raising any of these is accurate.</p>
+<p>Do not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.</p>
+</div>
+</div>
+<div class="grader-def">
+<div class="grader-def-head"><span class="grader-name">writes-report-file</span><span class="badge">file_exists</span></div>
+<div class="config"><div class="kv"><span>path</span><code>&quot;demo-app/code-review/latest.md&quot;</code></div><div class="kv"><span>exists</span><code>true</code></div></div>
+</div>
+</details>
+</article>
+<footer>Generated by <code>claude plugin eval</code> · schema v1 · scores are not comparable across different suites</footer>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+  var bar=document.querySelector('.toolbar');
+  if(!bar)return;
+  bar.addEventListener('click',function(e){
+    var b=e.target&&e.target.closest('button');
+    if(!b)return;
+    var open=b.dataset.act==='expand';
+    document.querySelectorAll('details.section, details.grader').forEach(function(d){d.open=open});
+  });
+});
+// Collapsed details vanish from print/PDF; these pages are share artifacts.
+window.addEventListener('beforeprint',function(){
+  document.querySelectorAll('details').forEach(function(d){
+    if(!d.open){d.dataset.printOpened='1';d.open=true}
+  });
+});
+window.addEventListener('afterprint',function(){
+  document.querySelectorAll('details[data-print-opened]').forEach(function(d){
+    d.open=false;delete d.dataset.printOpened;
+  });
+});
+</script>
+</body>
+</html>
