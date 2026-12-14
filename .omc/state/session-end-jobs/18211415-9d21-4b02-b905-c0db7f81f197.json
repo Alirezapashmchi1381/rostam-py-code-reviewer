@@ -1,0 +1,302 @@
+{
+  "version": 1,
+  "jobId": "491ad335-912f-4a07-bfac-425ecfdfb41a",
+  "sessionId": "18211415-9d21-4b02-b905-c0db7f81f197",
+  "scopeKey": "7819c88f88f01867058644f38c2a31caf6e8c509588cd95966c3bd861b46ef6a",
+  "revision": 40,
+  "createdAt": "2026-12-14T08:45:07.989Z",
+  "updatedAt": "2026-12-14T08:45:40.060Z",
+  "producerGraceExpiresAt": "2026-12-14T08:45:37.989Z",
+  "bestEffortDeadlineAt": "2026-12-14T08:46:30.989Z",
+  "producers": {
+    "core": {
+      "state": "no-op",
+      "intentKey": "74857820c10d4bb485ec8a19a3a009c4ae8b7580d273368a9dcab538043ea519",
+      "payloadDigest": "74857820c10d4bb485ec8a19a3a009c4ae8b7580d273368a9dcab538043ea519",
+      "sealedAt": "2026-12-14T08:45:40.060Z",
+      "sealedBy": "recovery"
+    },
+    "wiki": {
+      "state": "no-op",
+      "sealedAt": "2026-12-14T08:45:08.007Z",
+      "sealedBy": "wiki-producer"
+    }
+  },
+  "actions": {
+    "foreground-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "expired",
+      "attempts": 3,
+      "idempotencyKey": "6846c34164f11e464b8e59f3e791fbb3d45f7d8d8e67b18023399432658ce914",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 9000,
+      "claimedAt": "2026-12-14T08:45:39.929Z",
+      "runner": {
+        "attempt": 3,
+        "runnerNonce": "f7bb3c06-ade0-4a53-b774-4b0c00b29284",
+        "phase": "terminal",
+        "deadlineAt": "2026-12-14T08:45:49.887Z"
+      },
+      "lastOutcomeCode": "required-foreground-cleanup-exhausted"
+    },
+    "wiki-capture": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "completed",
+      "attempts": 0,
+      "idempotencyKey": "904ad2c0e23d76598aa6bdc9d026ec88c74a50b0b7dc7be8f62e0a4779144b78",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {}
+      },
+      "budgetMs": 9000,
+      "completedAt": "2026-12-14T08:45:08.007Z"
+    },
+    "team-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "25894ddea573efd8c5adb36b06b0577161ba634730289fd2df2908faa42ac437",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 9000,
+      "lastOutcomeCode": "required-core-producer-unavailable"
+    },
+    "python-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "e309450f48d12d529c02ab7b5137b69b4a15a951499846b42e55bcecd9156de7",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 9000,
+      "lastOutcomeCode": "required-core-producer-unavailable"
+    },
+    "reply-cleanup": {
+      "class": "required",
+      "phase": "deferred-required",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "f9680bd575d3a787c19cebf2e4dad9c4b80f85cfcd20b0408249d59212b1fe8d",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 9000,
+      "lastOutcomeCode": "required-core-producer-unavailable"
+    },
+    "callback": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "c039f26efed8ef56f2b81be87bd8bd52866fce93ddcc8edaa2bc479c5385f00d",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 2000,
+      "lastOutcomeCode": "best-effort-core-producer-unavailable"
+    },
+    "notification": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "58c70eb01031b9b7de02646172d04b652c4f306bb4677e8b11ac422a0c7d75a6",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 2000,
+      "lastOutcomeCode": "best-effort-core-producer-unavailable"
+    },
+    "openclaw": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "4553bfdcaf258e681c7926c899c9f9f1ddd42aaf5a571b5542d207b657595d99",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 2000,
+      "lastOutcomeCode": "best-effort-core-producer-unavailable"
+    },
+    "spawn-next": {
+      "class": "best-effort",
+      "phase": "deferred-best-effort",
+      "status": "expired",
+      "attempts": 0,
+      "idempotencyKey": "8d284d58fac4e492d8479ef0aaeb669cbb088a5b84f3b9fd54578062931811ca",
+      "payload": {
+        "transcriptPath": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+        "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+        "reason": "prompt_input_exit",
+        "input": {
+          "session_id": "18211415-9d21-4b02-b905-c0db7f81f197",
+          "transcript_path": "/home/rostam/.claude/projects/-home-rostam-Documents-projects-sepid-tools-python-code-reviewer-py-backend-reviewer-v2/18211415-9d21-4b02-b905-c0db7f81f197.jsonl",
+          "cwd": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+          "prompt_id": "1f57ddc7-9e64-4daf-8142-f0b86ceaebbf",
+          "hook_event_name": "SessionEnd",
+          "reason": "prompt_input_exit"
+        },
+        "initialTeamNames": [],
+        "openClawRouting": {},
+        "terminalization": {
+          "reason": "foreground-cleanup-exhausted",
+          "attempts": 3,
+          "outcomeCode": "runner-exit-1"
+        }
+      },
+      "budgetMs": 2000,
+      "lastOutcomeCode": "best-effort-core-producer-unavailable"
+    }
+  },
+  "owner": null,
+  "phase": "complete",
+  "recoverableFailure": {
+    "reason": "actions-settled",
+    "releasedAt": "2026-12-14T08:45:40.050Z",
+    "ownerNonce": "7f6b8ef7-49ea-4e51-8dba-2f49e47fb14e"
+  },
+  "completion": {
+    "completedAt": "2026-12-14T08:45:40.060Z",
+    "terminalDigest": "121115bbc4bd9e8fbcb21a633f7f48cb91458d5b84481fc13cf9d9ba74c1afd3",
+    "terminalRevision": 40
+  }
+}

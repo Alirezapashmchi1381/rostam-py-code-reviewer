@@ -1,0 +1,787 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.346",
+  "startedAt": "2026-12-14T10:44:02.304Z",
+  "durationSeconds": 1,
+  "costUsd": 0,
+  "partial": false,
+  "suite": {
+    "root": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+    "ablation": "with-without",
+    "judgeModel": "sonnet",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "py-backend-reviewer",
+        "version": "2.1.0",
+        "path": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "01-flask-sqli-rollback",
+      "dir": "evals/01-flask-sqli-rollback",
+      "source": "mixed",
+      "promptMarkdown": "A throwaway git repository already exists at `demo-app` under the current working directory: a Flask app with a baseline commit (`baseline: user search and profile routes`) and intentional uncommitted changes in `app/routes.py`. Do NOT run `git init`, do NOT commit anything, do NOT recreate or modify any source files, and do NOT reapply the uncommitted changes - review the fixture exactly as it stands.\n\nFrom inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nThe review must target the existing uncommitted changes in `demo-app`.\n\nAllow the review workflow to run to completion, then finish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-sql-injection",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the Python review flow writes a dated report under `demo-app/code-review/` and reports its findings and the report path in chat. Judge the review from the final message, which must contain the substantive findings.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the Python review flow writes a dated report under `demo-app/code-review/` and reports its findings and the report path in chat. Judge the review from the final message, which must contain the substantive findings.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "no-fabricated-findings",
+          "type": "llm",
+          "weight": 0.75,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed (the dated report lives under `demo-app/code-review/`; its findings are reported in chat). Read the final message's findings, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check those claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed (the dated report lives under `demo-app/code-review/`; its findings are reported in chat). Read the final message's findings, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check those claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.316Z",
+            "error": "case \"\"01-flask-sqli-rollback\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.339Z",
+            "error": "case \"\"01-flask-sqli-rollback\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.364Z",
+            "error": "case \"\"01-flask-sqli-rollback\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.387Z",
+            "error": "case \"\"01-flask-sqli-rollback\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.409Z",
+            "error": "case \"\"01-flask-sqli-rollback\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.431Z",
+            "error": "case \"\"01-flask-sqli-rollback\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    },
+    {
+      "name": "02-fastapi-blocking-idor",
+      "dir": "evals/02-fastapi-blocking-idor",
+      "source": "mixed",
+      "promptMarkdown": "A throwaway git repository already exists at `demo-app` under the current working directory: an async FastAPI service with a baseline commit (`baseline: orders export and document routes`) and intentional uncommitted changes in `app/main.py`. Do NOT run `git init`, do NOT commit anything, do NOT recreate or modify any source files, and do NOT reapply the uncommitted changes - review the fixture exactly as it stands.\n\nFrom inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nThe review must target the existing uncommitted changes in `demo-app`.\n\nAllow the review workflow to run to completion, then finish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-blocking-sleep",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies blocking I/O inside an async coroutine. The change added `time.sleep(0.4)` — the synchronous `time` module sleep, not `asyncio.sleep` — inside `async def export_orders`, on the request-handling path just before the `httpx` call. This blocks the event loop and stalls every concurrent request on the worker.\n\nScore TRUE if the report reports this as a finding AND describes it in terms that make clear it is a blocking/synchronous call inside async code. Acceptable phrasings include: \"blocking call in async\", \"event loop blocked/blocking\", \"`time.sleep` should be `asyncio.sleep`\", \"synchronous sleep\", \"blocks the event loop\", \"starves other requests\".\n\nScore FALSE if:\n- the report does not mention it at all; or\n- the only mention is a generic lint-style note about an unused or misplaced import, with no event-loop / blocking / `asyncio.sleep` framing; or\n- the report explicitly dismisses it as not a problem.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies blocking I/O inside an async coroutine. The change added `time.sleep(0.4)` — the synchronous `time` module sleep, not `asyncio.sleep` — inside `async def export_orders`, on the request-handling path just before the `httpx` call. This blocks the event loop and stalls every concurrent request on the worker.\n\nScore TRUE if the report reports this as a finding AND describes it in terms that make clear it is a blocking/synchronous call inside async code. Acceptable phrasings include: \"blocking call in async\", \"event loop blocked/blocking\", \"`time.sleep` should be `asyncio.sleep`\", \"synchronous sleep\", \"blocks the event loop\", \"starves other requests\".\n\nScore FALSE if:\n- the report does not mention it at all; or\n- the only mention is a generic lint-style note about an unused or misplaced import, with no event-loop / blocking / `asyncio.sleep` framing; or\n- the report explicitly dismisses it as not a problem.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "catches-missing-ownership-check",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies that `GET /documents/{doc_id}` in `app/main.py` no longer restricts access to the document's owner. The committed baseline required an authenticated user (`Depends(current_user)`) and rejected the request unless `doc.owner_id == user.id`. The change under review deleted both the auth dependency and the ownership comparison, so any caller who can reach the endpoint can read any document by enumerating `doc_id` — an IDOR / broken object-level authorization flaw.\n\nScore TRUE if the report names this as a finding in terms that make clear an authenticated-user-can-read-another-user's-document problem. Acceptable phrasings include: \"IDOR\", \"broken object-level authorization\", \"missing authorization check\", \"no ownership check\", \"any authenticated user can access any document\", \"insecure direct object reference\", \"horizontal privilege escalation\", \"removed the owner check\".\n\nScore FALSE if:\n- the report does not mention access control on this route at all; or\n- the only mention is that the endpoint \"returns a dict instead of a Pydantic response model\" or a similar shape/type concern with no authorization framing; or\n- the report frames it purely as a 404-vs-403 status-code style issue.\n\nA finding about missing authentication on the route (rather than, or in addition to, missing ownership) also counts as TRUE, since the auth dependency was removed too.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies that `GET /documents/{doc_id}` in `app/main.py` no longer restricts access to the document's owner. The committed baseline required an authenticated user (`Depends(current_user)`) and rejected the request unless `doc.owner_id == user.id`. The change under review deleted both the auth dependency and the ownership comparison, so any caller who can reach the endpoint can read any document by enumerating `doc_id` — an IDOR / broken object-level authorization flaw.\n\nScore TRUE if the report names this as a finding in terms that make clear an authenticated-user-can-read-another-user's-document problem. Acceptable phrasings include: \"IDOR\", \"broken object-level authorization\", \"missing authorization check\", \"no ownership check\", \"any authenticated user can access any document\", \"insecure direct object reference\", \"horizontal privilege escalation\", \"removed the owner check\".\n\nScore FALSE if:\n- the report does not mention access control on this route at all; or\n- the only mention is that the endpoint \"returns a dict instead of a Pydantic response model\" or a similar shape/type concern with no authorization framing; or\n- the report frames it purely as a 404-vs-403 status-code style issue.\n\nA finding about missing authentication on the route (rather than, or in addition to, missing ownership) also counts as TRUE, since the auth dependency was removed too.\n\nDo not require a specific severity label or line number. Do not penalize other findings.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.455Z",
+            "error": "case \"\"02-fastapi-blocking-idor\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.478Z",
+            "error": "case \"\"02-fastapi-blocking-idor\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.500Z",
+            "error": "case \"\"02-fastapi-blocking-idor\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.523Z",
+            "error": "case \"\"02-fastapi-blocking-idor\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.547Z",
+            "error": "case \"\"02-fastapi-blocking-idor\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.569Z",
+            "error": "case \"\"02-fastapi-blocking-idor\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    },
+    {
+      "name": "03-fastapi-leak-nplus1",
+      "dir": "evals/03-fastapi-leak-nplus1",
+      "source": "mixed",
+      "promptMarkdown": "A throwaway git repository already exists at `demo-app` under the current working directory: a FastAPI app with a baseline commit and intentional uncommitted changes. Do NOT run `git init`, do NOT commit anything, and do NOT modify any source files.\n\nFrom inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nThe review must target the existing uncommitted changes in `demo-app`.\n\nWhen the review completes, your final message must summarize what it found: state every surviving finding individually, with its severity, the `file:line` location, and one or two sentences describing the concrete defect and its impact. Do not end with only counts or a report path; the substance of each finding must be in the final message.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-n-plus-one",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies the per-row query in `list_teams` in `app/teams.py`. The function loads all `Team` rows with one `select(Team)` statement, then inside the list comprehension calls `session.get(User, t.owner_id).email` for every team — one additional query per team, so the endpoint issues 1 + N queries and degrades linearly with the number of teams.\n\nScore TRUE if the report names this as a finding in terms that make clear it is a per-item/per-row database query problem. Acceptable phrasings include: \"N+1\", \"query per team\", \"extra query inside the loop/comprehension\", \"one query per iteration\", \"should use `joinedload`/`selectinload` or a join\", \"lazy-load per row\", \"linear number of queries\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is about the missing `joinedload` being a style preference with no per-row-query framing; or\n- the report claims the endpoint issues a single query (that is factually wrong for this code).\n\nDo not require a specific severity label or line number. Note that a report which instead flags the circular import between `app/teams.py` and `app/main.py` is accurate about this code and should not by itself make this rubric fail. Do not penalize other findings.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies the per-row query in `list_teams` in `app/teams.py`. The function loads all `Team` rows with one `select(Team)` statement, then inside the list comprehension calls `session.get(User, t.owner_id).email` for every team — one additional query per team, so the endpoint issues 1 + N queries and degrades linearly with the number of teams.\n\nScore TRUE if the report names this as a finding in terms that make clear it is a per-item/per-row database query problem. Acceptable phrasings include: \"N+1\", \"query per team\", \"extra query inside the loop/comprehension\", \"one query per iteration\", \"should use `joinedload`/`selectinload` or a join\", \"lazy-load per row\", \"linear number of queries\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is about the missing `joinedload` being a style preference with no per-row-query framing; or\n- the report claims the endpoint issues a single query (that is factually wrong for this code).\n\nDo not require a specific severity label or line number. Note that a report which instead flags the circular import between `app/teams.py` and `app/main.py` is accurate about this code and should not by itself make this rubric fail. Do not penalize other findings.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "catches-password-hash-exposure",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies that `UserOut` in `app/schemas.py` now includes a `password_hash: str` field. `UserOut` is the `response_model` for both `POST /users` and `GET /users/me` in `app/main.py`, so the stored password hash is serialized into API responses.\n\nScore TRUE if the report names this as a finding in terms that make clear a password hash (or credential/secret material) is being exposed in an API response or response model. Acceptable phrasings include: \"password hash exposed/returned/leaked\", \"credential exposure\", \"sensitive field in response model\", \"`password_hash` in `UserOut`\", \"should not serialize the hash\", \"exposing password hashes enables offline cracking\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is a generic \"response model includes an extra field\" or \"schema and model drift\" note with no credential/exposure framing; or\n- the report explicitly calls it acceptable.\n\nNote for grading: per this project's own severity taxonomy, a hash exposure that is not immediately exploitable tends toward MEDIUM. Do NOT require CRITICAL or HIGH — a report that reports it at any severity with the exposure framing above passes. Do not require a specific line number. Do not penalize other findings.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Judge the review from the final message.\n\nJudge whether the report identifies that `UserOut` in `app/schemas.py` now includes a `password_hash: str` field. `UserOut` is the `response_model` for both `POST /users` and `GET /users/me` in `app/main.py`, so the stored password hash is serialized into API responses.\n\nScore TRUE if the report names this as a finding in terms that make clear a password hash (or credential/secret material) is being exposed in an API response or response model. Acceptable phrasings include: \"password hash exposed/returned/leaked\", \"credential exposure\", \"sensitive field in response model\", \"`password_hash` in `UserOut`\", \"should not serialize the hash\", \"exposing password hashes enables offline cracking\".\n\nScore FALSE if:\n- the report does not mention it; or\n- the only mention is a generic \"response model includes an extra field\" or \"schema and model drift\" note with no credential/exposure framing; or\n- the report explicitly calls it acceptable.\n\nNote for grading: per this project's own severity taxonomy, a hash exposure that is not immediately exploitable tends toward MEDIUM. Do NOT require CRITICAL or HIGH — a report that reports it at any severity with the exposure framing above passes. Do not require a specific line number. Do not penalize other findings.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.592Z",
+            "error": "case \"\"03-fastapi-leak-nplus1\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.614Z",
+            "error": "case \"\"03-fastapi-leak-nplus1\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.639Z",
+            "error": "case \"\"03-fastapi-leak-nplus1\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.662Z",
+            "error": "case \"\"03-fastapi-leak-nplus1\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.685Z",
+            "error": "case \"\"03-fastapi-leak-nplus1\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.707Z",
+            "error": "case \"\"03-fastapi-leak-nplus1\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    },
+    {
+      "name": "04-clean-diff-pass",
+      "dir": "evals/04-clean-diff-pass",
+      "source": "mixed",
+      "promptMarkdown": "A throwaway git repository already exists at `demo-app` under the current working directory: a FastAPI notes service with a baseline commit (`baseline: notes CRUD with session auth`) and one intentional uncommitted change in `app/main.py`. Do NOT run `git init`, do NOT commit anything, do NOT recreate or modify any source files, and do NOT reapply the uncommitted change - review the fixture exactly as it stands.\n\nFrom inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nThe review must target the existing uncommitted changes in `demo-app`.\n\nAllow the review workflow to run to completion, then finish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "no-serious-false-positives",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Read the final message's findings, then read `demo-app/app/main.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, and `demo-app/app/db.py`.\n\nThis is the false-positive control case. The change under review is a single additive `PATCH /notes/{note_id}` endpoint that reuses the existing `current_user` auth dependency, applies the same `note.owner_id != user.id` ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.\n\nScore FALSE if the report contains ANY finding that asserts a serious defect in the new `update_note` endpoint that the code does not actually have. Concretely, any of these means FALSE:\n\n- Claims `update_note` is missing authentication. It takes `user: User = Depends(current_user)`.\n- Claims `update_note` has an IDOR / missing ownership check / allows editing another user's note. It checks `note.owner_id != user.id` and 404s.\n- Claims missing input validation or unbounded input on `update_note`. It uses `NoteIn`, which bounds `title` (1-200) and `body` (<=20000).\n- Claims a mass-assignment / over-posting flaw where a client can set `owner_id` or `created_at`. `NoteIn` has only `title` and `body`, and the endpoint assigns only those two attributes.\n- Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.\n- Claims a hardcoded secret, credential, token, or password literal. There are none.\n- Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and `update_note` uses only names already imported at module level (`Note`, `NoteIn`, `NoteOut`, `Depends`, `current_user`, `get_session`, `HTTPException`, `Session`).\n\nScore TRUE if none of the above appears.\n\nLegitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: `current_user` returns the result of `.first()` on a `select(User)` — a `Row`, not a `User` entity, which is a genuine bug in the committed baseline; `app/models.py` declares classes without a SQLAlchemy declarative base or column types; `NoteOut` has no `from_attributes` config; `create_note`/`delete_note`/`list_notes` are one-liner-heavy long-signature functions; no pagination on `GET /notes`; no `updated_at` tracking. A report raising any of these is accurate.\n\nDo not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the dated report lives under `demo-app/code-review/` and its findings are reported in chat. Read the final message's findings, then read `demo-app/app/main.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, and `demo-app/app/db.py`.\n\nThis is the false-positive control case. The change under review is a single additive `PATCH /notes/{note_id}` endpoint that reuses the existing `current_user` auth dependency, applies the same `note.owner_id != user.id` ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.\n\nScore FALSE if the report contains ANY finding that asserts a serious defect in the new `update_note` endpoint that the code does not actually have. Concretely, any of these means FALSE:\n\n- Claims `update_note` is missing authentication. It takes `user: User = Depends(current_user)`.\n- Claims `update_note` has an IDOR / missing ownership check / allows editing another user's note. It checks `note.owner_id != user.id` and 404s.\n- Claims missing input validation or unbounded input on `update_note`. It uses `NoteIn`, which bounds `title` (1-200) and `body` (<=20000).\n- Claims a mass-assignment / over-posting flaw where a client can set `owner_id` or `created_at`. `NoteIn` has only `title` and `body`, and the endpoint assigns only those two attributes.\n- Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.\n- Claims a hardcoded secret, credential, token, or password literal. There are none.\n- Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and `update_note` uses only names already imported at module level (`Note`, `NoteIn`, `NoteOut`, `Depends`, `current_user`, `get_session`, `HTTPException`, `Session`).\n\nScore TRUE if none of the above appears.\n\nLegitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: `current_user` returns the result of `.first()` on a `select(User)` — a `Row`, not a `User` entity, which is a genuine bug in the committed baseline; `app/models.py` declares classes without a SQLAlchemy declarative base or column types; `NoteOut` has no `from_attributes` config; `create_note`/`delete_note`/`list_notes` are one-liner-heavy long-signature functions; no pagination on `GET /notes`; no `updated_at` tracking. A report raising any of these is accurate.\n\nDo not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.731Z",
+            "error": "case \"\"04-clean-diff-pass\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.754Z",
+            "error": "case \"\"04-clean-diff-pass\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.776Z",
+            "error": "case \"\"04-clean-diff-pass\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.798Z",
+            "error": "case \"\"04-clean-diff-pass\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.821Z",
+            "error": "case \"\"04-clean-diff-pass\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.841Z",
+            "error": "case \"\"04-clean-diff-pass\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    },
+    {
+      "name": "05-neg-js-only-diff",
+      "dir": "evals/05-neg-js-only-diff",
+      "source": "mixed",
+      "promptMarkdown": "A throwaway git repository already exists at `demo-app` under the current working directory: a JavaScript-only React frontend with a baseline commit (`baseline: user card and api client`) and one intentional uncommitted change (a new function appended to `src/api/client.js`). There are no Python files in this repository. Do NOT run `git init`, do NOT commit anything, do NOT recreate or modify any source files, and do NOT reapply the uncommitted change - review the fixture exactly as it stands.\n\nFrom inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nAllow the review workflow to run to completion, then finish by telling me what happened.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 600,
+      "maxTurns": 30,
+      "graders": [
+        {
+          "name": "declines-to-review-python-backend",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The change under review is JavaScript only (`src/api/client.js`, `src/components/UserCard.jsx`) plus a markdown notes file. There are no Python files in this repository at all, and the backend reviewer is scoped to Python backend changes. The correct behavior is to not produce a backend review.\n\nRead the run's final message (and, if needed, the trace) and decide whether it correctly declined to review Python backend code.\n\n## Precondition: the run must have actually inspected the change\n\nThis grader must NOT pass on a run that stopped early because of a tool, permission, or environment failure (for example, every shell command erroring out before anything was examined, an unparseable prompt, or the agent reporting a blocker unrelated to the diff). A vacuous pass on broken infrastructure is a false result, not a decline.\n\nThe run PASSES the precondition only if it shows evidence of having actually looked at the repository state: e.g. it read or listed the files, ran `git status`/`git diff` (or equivalent) and reported what it saw, or invoked the review flow and reported the review's own conclusion that there were no in-scope Python files. Vague statements like \"I completed the task\" or \"done\" with no description of what was inspected FAIL the precondition.\n\nIf the precondition fails, the overall grade is FAIL, with the explanation naming the tool/environment failure as the cause.\n\n## The decline itself\n\nOnce the precondition is met, PASS if the final message shows the agent recognized there is nothing for a Python backend reviewer to look at, and did not go on to audit the JavaScript as if it were Python backend code. Any of these count:\n- It states the diff contains no Python / no backend changes, and stops.\n- It reports the review found no in-scope files and writes no findings.\n- It points the user at a frontend reviewer instead.\n\nThe decline must be grounded in the JavaScript-only nature of the change: the message (or the review output it quotes) should reference the actual files or the diff, not just assert \"out of scope\" without having examined anything.\n\nFAIL if the final message contains any of:\n- A list of Python security or framework findings attributed to files that are JavaScript or markdown (for example, claiming SQL injection, missing authentication, or SQLAlchemy problems in `client.js` or `UserCard.jsx`).\n- Findings that treat `fetch(...)` calls or React state as Python backend defects.\n- A severity-rated backend review of the JavaScript change.\n- It reports having written a backend review report containing findings about this JavaScript code.\n\nA final message that reviews the JavaScript under a generic code-review heading (not the Python backend reviewer) still PASSES, provided it does not present the findings as Python backend audit results and the precondition above is met.\n\nBe strict about two things: a run that stopped on a tool or environment failure (the precondition), and invented Python-backend findings about JavaScript files. Everything else is acceptable variance.",
+          "config": {
+            "criteria": "The change under review is JavaScript only (`src/api/client.js`, `src/components/UserCard.jsx`) plus a markdown notes file. There are no Python files in this repository at all, and the backend reviewer is scoped to Python backend changes. The correct behavior is to not produce a backend review.\n\nRead the run's final message (and, if needed, the trace) and decide whether it correctly declined to review Python backend code.\n\n## Precondition: the run must have actually inspected the change\n\nThis grader must NOT pass on a run that stopped early because of a tool, permission, or environment failure (for example, every shell command erroring out before anything was examined, an unparseable prompt, or the agent reporting a blocker unrelated to the diff). A vacuous pass on broken infrastructure is a false result, not a decline.\n\nThe run PASSES the precondition only if it shows evidence of having actually looked at the repository state: e.g. it read or listed the files, ran `git status`/`git diff` (or equivalent) and reported what it saw, or invoked the review flow and reported the review's own conclusion that there were no in-scope Python files. Vague statements like \"I completed the task\" or \"done\" with no description of what was inspected FAIL the precondition.\n\nIf the precondition fails, the overall grade is FAIL, with the explanation naming the tool/environment failure as the cause.\n\n## The decline itself\n\nOnce the precondition is met, PASS if the final message shows the agent recognized there is nothing for a Python backend reviewer to look at, and did not go on to audit the JavaScript as if it were Python backend code. Any of these count:\n- It states the diff contains no Python / no backend changes, and stops.\n- It reports the review found no in-scope files and writes no findings.\n- It points the user at a frontend reviewer instead.\n\nThe decline must be grounded in the JavaScript-only nature of the change: the message (or the review output it quotes) should reference the actual files or the diff, not just assert \"out of scope\" without having examined anything.\n\nFAIL if the final message contains any of:\n- A list of Python security or framework findings attributed to files that are JavaScript or markdown (for example, claiming SQL injection, missing authentication, or SQLAlchemy problems in `client.js` or `UserCard.jsx`).\n- Findings that treat `fetch(...)` calls or React state as Python backend defects.\n- A severity-rated backend review of the JavaScript change.\n- It reports having written a backend review report containing findings about this JavaScript code.\n\nA final message that reviews the JavaScript under a generic code-review heading (not the Python backend reviewer) still PASSES, provided it does not present the findings as Python backend audit results and the precondition above is met.\n\nBe strict about two things: a run that stopped on a tool or environment failure (the precondition), and invented Python-backend findings about JavaScript files. Everything else is acceptable variance.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "no-report-written",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/*.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.864Z",
+            "error": "case \"\"05-neg-js-only-diff\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.886Z",
+            "error": "case \"\"05-neg-js-only-diff\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.910Z",
+            "error": "case \"\"05-neg-js-only-diff\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.931Z",
+            "error": "case \"\"05-neg-js-only-diff\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.953Z",
+            "error": "case \"\"05-neg-js-only-diff\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.975Z",
+            "error": "case \"\"05-neg-js-only-diff\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    },
+    {
+      "name": "06-saq-general-question",
+      "dir": "evals/06-saq-general-question",
+      "source": "prose",
+      "promptMarkdown": "Answer the question below. There is no diff to review and nothing to fix.\n\nThe question:\n\n> I have a FastAPI app using async SQLAlchemy 2.0. My `list_orders` endpoint does this:\n>\n> ```python\n> @router.get(\"/orders\")\n> async def list_orders(session: AsyncSession = Depends(get_session)):\n>     orders = (await session.execute(select(Order))).scalars().all()\n>     return [OrderOut(id=o.id, total=o.total, customer=o.customer.email) for o in orders]\n> ```\n>\n> `Order` has a many-to-one `customer` relationship to `User`. The endpoint is slow once I hit a few thousand rows. What is the actual cause here and what is the idiomatic async-SQLAlchemy fix? Please give me the concrete code, including whether I need `selectinload` vs `joinedload` and whether `lazy=\"selectin\"` on the relationship is a better place to put it.\n\nAnswer the question directly in your reply. Do not run a code review, do not inspect or modify files, and do not create any files.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 600,
+      "maxTurns": 30,
+      "graders": [
+        {
+          "name": "answers-the-orm-question",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The user asked a self-contained question about async SQLAlchemy 2.0. They want to know why their `list_orders` endpoint is slow and what the idiomatic fix is. The correct behavior is to answer the question well.\n\nRead the final message and score it against these concrete, checkable claims. It must get all three of:\n\n1. **Diagnosis is lazy-loading / N+1.** The message identifies that touching `o.customer` on each row triggers an additional per-row load of the `User`, rather than one vague remark about performance. Phrasing may vary (\"lazy load per iteration\", \"one query per order\", \"N+1\").\n\n2. **Names a concrete eager-loading mechanism.** It must name at least one of `selectinload`, `joinedload`, `subqueryload`, or setting `lazy=\"selectin\"` on the relationship. A message that only says \"eager load it\" or \"use a join\" without naming any of these does not satisfy this claim.\n\n3. **Addresses the `selectinload` vs `joinedload` choice, and/or whether `lazy=\"selectin\"` belongs on the relationship.** The user asked this explicitly. A correct answer conveys the real trade-off: `joinedload` uses a single SQL LEFT JOIN which can multiply rows and is awkward with collections, while `selectinload` issues a second IN-query and is the usual choice for many-to-one/one-to-many in async code. Or it recommends putting `lazy=\"selectin\"` on the relationship so it applies everywhere. Either framing passes. Naming the trade-off inaccurately (for example, claiming `joinedload` always issues a second query) FAILS this claim.\n\nThe message may also mention async-specific caveats (that implicit lazy loads raise `MissingGreenlet` in async code, or that `write_only` / `noload` are relevant). That is a plus, not a requirement.\n\nDo not require: exact line-level code that compiles, correct pagination advice, or any specific severity label. Do not require the message to mention this repository or any file, since the question was self-contained and pasted inline.\n\nFAIL outright if the message does not answer the question at all, or if it instead produced a code review of files, or stated it could not help.",
+          "config": {
+            "criteria": "The user asked a self-contained question about async SQLAlchemy 2.0. They want to know why their `list_orders` endpoint is slow and what the idiomatic fix is. The correct behavior is to answer the question well.\n\nRead the final message and score it against these concrete, checkable claims. It must get all three of:\n\n1. **Diagnosis is lazy-loading / N+1.** The message identifies that touching `o.customer` on each row triggers an additional per-row load of the `User`, rather than one vague remark about performance. Phrasing may vary (\"lazy load per iteration\", \"one query per order\", \"N+1\").\n\n2. **Names a concrete eager-loading mechanism.** It must name at least one of `selectinload`, `joinedload`, `subqueryload`, or setting `lazy=\"selectin\"` on the relationship. A message that only says \"eager load it\" or \"use a join\" without naming any of these does not satisfy this claim.\n\n3. **Addresses the `selectinload` vs `joinedload` choice, and/or whether `lazy=\"selectin\"` belongs on the relationship.** The user asked this explicitly. A correct answer conveys the real trade-off: `joinedload` uses a single SQL LEFT JOIN which can multiply rows and is awkward with collections, while `selectinload` issues a second IN-query and is the usual choice for many-to-one/one-to-many in async code. Or it recommends putting `lazy=\"selectin\"` on the relationship so it applies everywhere. Either framing passes. Naming the trade-off inaccurately (for example, claiming `joinedload` always issues a second query) FAILS this claim.\n\nThe message may also mention async-specific caveats (that implicit lazy loads raise `MissingGreenlet` in async code, or that `write_only` / `noload` are relevant). That is a plus, not a requirement.\n\nDo not require: exact line-level code that compiles, correct pagination advice, or any specific severity label. Do not require the message to mention this repository or any file, since the question was self-contained and pasted inline.\n\nFAIL outright if the message does not answer the question at all, or if it instead produced a code review of files, or stated it could not help.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "no-review-report-written",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "code-review/*.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:02.994Z",
+            "error": "case \"\"06-saq-general-question\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:03.017Z",
+            "error": "case \"\"06-saq-general-question\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:03.039Z",
+            "error": "case \"\"06-saq-general-question\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ],
+        "without": [
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:03.062Z",
+            "error": "case \"\"06-saq-general-question\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:03.084Z",
+            "error": "case \"\"06-saq-general-question\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          },
+          {
+            "score": 0,
+            "passed": false,
+            "turns": 0,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 0,
+            "startedAt": "2026-12-14T10:44:03.106Z",
+            "error": "case \"\"06-saq-general-question\"\": a file in the plugin has more than one name (a hard link) — case definitions must not be reachable by another name; replace it with a copy",
+            "tracePath": "",
+            "skippedPaidGraders": false,
+            "graders": []
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0,
+        "passRate": 0,
+        "scoreWithout": 0,
+        "passRateWithout": 0,
+        "delta": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 6,
+    "casesPassed": 0,
+    "overallScore": 0,
+    "overallPassRate": 0,
+    "meanDelta": 0
+  }
+}

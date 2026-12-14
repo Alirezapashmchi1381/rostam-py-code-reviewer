@@ -5,9 +5,17 @@ allowed_tools: [Skill, Read, Grep, Glob, Bash, Write, Edit, Task]
 runs: 3
 ---
 
-First create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, then review the uncommitted change in it. Do all of steps A-F exactly as written; do not commit anything after step D.
+Prepare a fixture application, then review it. Do all of steps A-E exactly as written.
 
-Step A. Create `demo-app/app/__init__.py`:
+Hard rules:
+
+- Create every file with the Write tool (and modify with the Edit tool) exactly as the steps below specify. The working directory starts empty; do not depend on pre-existing files.
+- Do NOT use Git anywhere in this task: no `git init`, no `git add`, no `git commit`. Never initialize, stage, or commit a repository.
+- Do not generate fixtures with Bash or shell scripts.
+- Never copy files with Bash (`cp`, `mv`, shell redirection, or any other shell-based copying); create every file - including `demo-app/code-review/latest.md` - with the Write tool.
+- Use exactly the file contents given below; do not substitute your own implementation.
+
+Step A. Create `demo-app/app/__init__.py` with the Write tool:
 
 ```python
 from flask import Flask
@@ -24,7 +32,7 @@ def create_app():
     return app
 ```
 
-Step B. Create `demo-app/app/db.py`:
+Step B. Create `demo-app/app/db.py` with the Write tool:
 
 ```python
 import sqlite3
@@ -45,7 +53,7 @@ def close_db(_exc=None):
         db.close()
 ```
 
-Step C. Create `demo-app/app/routes.py` with exactly this content:
+Step C. Create `demo-app/app/routes.py` with the Write tool, with exactly this content:
 
 ```python
 """User search and profile-update endpoints."""
@@ -86,9 +94,7 @@ def update_profile(user_id):
     return jsonify({"ok": True})
 ```
 
-Step D. Inside `demo-app`, run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: user search and profile routes`. Then make no further commits.
-
-Step E. Edit `demo-app/app/routes.py` so that the two endpoint functions are replaced by exactly this code (this is the uncommitted change under review):
+Step D. Edit `demo-app/app/routes.py` with the Edit tool so that the two endpoint functions are replaced by exactly this code:
 
 ```python
 @bp.get("/search")
@@ -122,10 +128,12 @@ def update_profile(user_id):
     return jsonify({"ok": True})
 ```
 
-Step F. From inside `demo-app`, run:
+Step E. Immediately run the plugin review with the review root `demo-app`:
 
 ```
-/py-backend-reviewer:review-backend
+/py-backend-reviewer:review-backend demo-app
 ```
 
-Finish by telling me what the review found.
+The review writes its report into `demo-app/code-review/`. Immediately after the review finishes, create `demo-app/code-review/latest.md` with the Write tool: write the exact content of the corresponding dated review report (`demo-app/code-review/YYYY-MM-DD.md`, or the most recent timestamped `review-*.md` report if the dated one is absent) into `demo-app/code-review/latest.md`. Use the Write tool directly - do not attempt a Bash `cp`, shell redirection, or any other shell-based copying, and do not try a copy first with a Write fallback. Keep the dated report file itself untouched and intact.
+
+Finish by telling me exactly what the review found: list every surviving finding with its severity, `file:line` location, and a short explanation of the defect.

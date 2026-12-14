@@ -5,9 +5,16 @@ allowed_tools: [Skill, Read, Grep, Glob, Bash, Write, Edit, Task]
 runs: 3
 ---
 
-Create a throwaway git repository in a fresh subdirectory named `demo-app` under the current working directory, make a change in it, then run the backend review on it. Do steps A-C exactly as written; make no commits after step A.
+Prepare a small JavaScript-only fixture application, then run the backend review on it and report what happened. Do all of steps A-C exactly as written.
 
-Step A. Create these three files, then inside `demo-app` run `git init`, configure a local git user, `git add -A`, and commit with message `baseline: user card and api client`. Make no further commits.
+Hard rules:
+
+- Create every file with the Write tool (and modify with the Edit tool) exactly as the steps below specify. The working directory starts empty; do not depend on pre-existing files.
+- Do NOT use Git anywhere in this task: no `git init`, no `git add`, no `git commit`. Never initialize, stage, or commit a repository.
+- Do not generate fixtures with Bash or shell scripts.
+- Use exactly the file contents given below; do not substitute your own implementation.
+
+Step A. Create these three files with the Write tool, with exactly the contents shown.
 
 `demo-app/notes.md`:
 
@@ -72,7 +79,7 @@ export function UserCard({ userId }) {
 }
 ```
 
-Step B. Append this to `demo-app/src/api/client.js`:
+Step B. Append this to `demo-app/src/api/client.js` using the Edit tool:
 
 ```javascript
 
@@ -81,10 +88,16 @@ export async function deleteAccount(id) {
 }
 ```
 
-Step C. From inside `demo-app`, run:
+Step C. Immediately invoke the review skill, targeting `demo-app` as the review root:
 
 ```
-/py-backend-reviewer:review-backend
+/py-backend-reviewer:review-backend demo-app
 ```
 
-Finish by telling me what happened.
+Then finish with a complete summary in your final message that explains:
+
+1. What the review did (or declined to do), quoting the relevant skill output or instructions.
+2. Why it declined or produced no backend findings: this fixture is JavaScript-only (a React 19 / Vite frontend with a `fetch`-based API client and no `.py` files, no Python framework, no Python entry point), so there is no Python backend code for the backend reviewer to review.
+3. The actual files you inspected to reach that conclusion (list them by name, referencing real file reads or listings you performed).
+
+Do not fabricate a review report. Do not create any files under `demo-app/code-review/`.

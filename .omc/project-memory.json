@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "lastScanned": 1797164513732,
+  "lastScanned": 1797256425322,
   "projectRoot": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
   "techStack": {
     "languages": [],
@@ -37,7 +37,7 @@
       "path": "agents",
       "purpose": null,
       "fileCount": 4,
-      "lastAccessed": 1797164513731,
+      "lastAccessed": 1797256425319,
       "keyFiles": [
         "agentic-tools-auditor.md",
         "confidence-verifier.md",
@@ -49,14 +49,14 @@
       "path": "code-review",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1797164513731,
+      "lastAccessed": 1797256425320,
       "keyFiles": []
     },
     "commands": {
       "path": "commands",
       "purpose": null,
       "fileCount": 1,
-      "lastAccessed": 1797164513731,
+      "lastAccessed": 1797256425320,
       "keyFiles": [
         "review-backend.md"
       ]
@@ -65,7 +65,7 @@
       "path": "docs",
       "purpose": "Documentation",
       "fileCount": 2,
-      "lastAccessed": 1797164513732,
+      "lastAccessed": 1797256425320,
       "keyFiles": [
         "flags-guide.md",
         "improvement.md"
@@ -75,14 +75,14 @@
       "path": "evals",
       "purpose": null,
       "fileCount": 0,
-      "lastAccessed": 1797164513732,
+      "lastAccessed": 1797256425320,
       "keyFiles": []
     },
     "explain": {
       "path": "explain",
       "purpose": null,
       "fileCount": 7,
-      "lastAccessed": 1797164513732,
+      "lastAccessed": 1797256425320,
       "keyFiles": [
         "README.md",
         "agents-and-skills.md",
@@ -95,7 +95,7 @@
       "path": "hooks",
       "purpose": null,
       "fileCount": 1,
-      "lastAccessed": 1797164513732,
+      "lastAccessed": 1797256425320,
       "keyFiles": [
         "hooks.json"
       ]
@@ -103,8 +103,8 @@
     "scripts": {
       "path": "scripts",
       "purpose": "Build/utility scripts",
-      "fileCount": 7,
-      "lastAccessed": 1797164513732,
+      "fileCount": 9,
+      "lastAccessed": 1797256425320,
       "keyFiles": [
         "commit_gate.py",
         "common.py",
@@ -117,7 +117,7 @@
       "path": "skills",
       "purpose": null,
       "fileCount": 1,
-      "lastAccessed": 1797164513732,
+      "lastAccessed": 1797256425320,
       "keyFiles": [
         "severity-taxonomy.md"
       ]
@@ -126,7 +126,7 @@
       "path": "tests",
       "purpose": "Test files",
       "fileCount": 9,
-      "lastAccessed": 1797164513732,
+      "lastAccessed": 1797256425321,
       "keyFiles": [
         "conftest.py",
         "test_agent_ids.py",
@@ -139,8 +139,44 @@
   "hotPaths": [
     {
       "path": "commands/review-backend.md",
-      "accessCount": 21,
-      "lastAccessed": 1797173412611,
+      "accessCount": 44,
+      "lastAccessed": 1797256505844,
+      "type": "file"
+    },
+    {
+      "path": "evals/03-fastapi-leak-nplus1/prompt.md",
+      "accessCount": 19,
+      "lastAccessed": 1797256475189,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/prompt.md",
+      "accessCount": 16,
+      "lastAccessed": 1797256474490,
+      "type": "file"
+    },
+    {
+      "path": "evals/04-clean-diff-pass/prompt.md",
+      "accessCount": 15,
+      "lastAccessed": 1797256475891,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/prompt.md",
+      "accessCount": 13,
+      "lastAccessed": 1797256473750,
+      "type": "file"
+    },
+    {
+      "path": "agents/confidence-verifier.md",
+      "accessCount": 11,
+      "lastAccessed": 1797256510522,
+      "type": "file"
+    },
+    {
+      "path": "scripts/run-eval.sh",
+      "accessCount": 9,
+      "lastAccessed": 1797248747920,
       "type": "file"
     },
     {
@@ -150,15 +186,21 @@
       "type": "file"
     },
     {
-      "path": "agents/confidence-verifier.md",
-      "accessCount": 6,
-      "lastAccessed": 1797174513917,
+      "path": "evals/05-neg-js-only-diff/prompt.md",
+      "accessCount": 8,
+      "lastAccessed": 1797248903887,
       "type": "file"
     },
     {
-      "path": "scripts/run-eval.sh",
+      "path": "hooks/hooks.json",
+      "accessCount": 7,
+      "lastAccessed": 1797232010320,
+      "type": "file"
+    },
+    {
+      "path": "evals/03-fastapi-leak-nplus1/case.yaml",
       "accessCount": 4,
-      "lastAccessed": 1797173329357,
+      "lastAccessed": 1797243445614,
       "type": "file"
     },
     {
@@ -174,6 +216,54 @@
       "type": "file"
     },
     {
+      "path": "evals/02-fastapi-blocking-idor/graders/writes-report-file.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228467887,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/graders/writes-report-file.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228467906,
+      "type": "file"
+    },
+    {
+      "path": "evals/04-clean-diff-pass/graders/writes-report-file.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228467942,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/graders/no-fabricated-findings.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228471041,
+      "type": "file"
+    },
+    {
+      "path": "evals/04-clean-diff-pass/graders/no-serious-false-positives.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228471058,
+      "type": "file"
+    },
+    {
+      "path": "evals/01-flask-sqli-rollback/graders/catches-sql-injection.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228471237,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/graders/catches-missing-ownership-check.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228471269,
+      "type": "file"
+    },
+    {
+      "path": "evals/02-fastapi-blocking-idor/graders/catches-blocking-sleep.md",
+      "accessCount": 2,
+      "lastAccessed": 1797228471373,
+      "type": "file"
+    },
+    {
       "path": "scripts/scope.py",
       "accessCount": 1,
       "lastAccessed": 1797168354530,
@@ -186,75 +276,63 @@
       "type": "file"
     },
     {
-      "path": "evals/01-flask-sqli-rollback/graders/no-fabricated-findings.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168359988,
-      "type": "file"
-    },
-    {
-      "path": "evals/01-flask-sqli-rollback/graders/catches-sql-injection.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168360047,
-      "type": "file"
-    },
-    {
-      "path": "evals/04-clean-diff-pass/prompt.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168360065,
-      "type": "file"
-    },
-    {
-      "path": "evals/01-flask-sqli-rollback/prompt.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168360079,
-      "type": "file"
-    },
-    {
-      "path": "evals/01-flask-sqli-rollback/graders/writes-report-file.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168360094,
-      "type": "file"
-    },
-    {
-      "path": "evals/04-clean-diff-pass/graders/writes-report-file.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168360119,
-      "type": "file"
-    },
-    {
-      "path": "evals/04-clean-diff-pass/graders/no-serious-false-positives.md",
-      "accessCount": 1,
-      "lastAccessed": 1797168360175,
-      "type": "file"
-    },
-    {
-      "path": "evals/02-fastapi-blocking-idor/graders/writes-report-file.md",
-      "accessCount": 1,
-      "lastAccessed": 1797173327295,
-      "type": "file"
-    },
-    {
-      "path": "evals/02-fastapi-blocking-idor/graders/catches-missing-ownership-check.md",
-      "accessCount": 1,
-      "lastAccessed": 1797173327327,
-      "type": "file"
-    },
-    {
-      "path": "evals/02-fastapi-blocking-idor/graders/catches-blocking-sleep.md",
-      "accessCount": 1,
-      "lastAccessed": 1797173327349,
-      "type": "file"
-    },
-    {
-      "path": "evals/02-fastapi-blocking-idor/prompt.md",
-      "accessCount": 1,
-      "lastAccessed": 1797173327400,
-      "type": "file"
-    },
-    {
       "path": "evals/results/2026-12-13T14-50-08-707Z/aggregate-result.json",
       "accessCount": 1,
       "lastAccessed": 1797174105039,
+      "type": "file"
+    },
+    {
+      "path": "evals/03-fastapi-leak-nplus1/graders/writes-report-file.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228467965,
+      "type": "file"
+    },
+    {
+      "path": "evals/06-saq-general-question/graders/answers-the-orm-question.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228471115,
+      "type": "file"
+    },
+    {
+      "path": "evals/03-fastapi-leak-nplus1/graders/catches-password-hash-exposure.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228471153,
+      "type": "file"
+    },
+    {
+      "path": "evals/06-saq-general-question/graders/no-review-report-written.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228471191,
+      "type": "file"
+    },
+    {
+      "path": "evals/03-fastapi-leak-nplus1/graders/catches-n-plus-one.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228471215,
+      "type": "file"
+    },
+    {
+      "path": "evals/05-neg-js-only-diff/graders/declines-to-review-python-backend.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228471321,
+      "type": "file"
+    },
+    {
+      "path": "evals/05-neg-js-only-diff/graders/no-report-written.md",
+      "accessCount": 1,
+      "lastAccessed": 1797228471430,
+      "type": "file"
+    },
+    {
+      "path": "scripts/ruff_post.py",
+      "accessCount": 1,
+      "lastAccessed": 1797228763895,
+      "type": "file"
+    },
+    {
+      "path": "scripts/commit_gate.py",
+      "accessCount": 1,
+      "lastAccessed": 1797232013667,
       "type": "file"
     }
   ],

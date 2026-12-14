@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.346",
+  "startedAt": "2026-12-14T11:25:28.128Z",
+  "durationSeconds": 10,
+  "costUsd": 0,
+  "partial": true,
+  "partialReason": "interrupted",
+  "suite": {
+    "root": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+    "ablation": "none",
+    "judgeModel": "sonnet",
+    "caseFilter": "01-flask-sqli-rollback",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "py-backend-reviewer",
+        "version": "2.1.0",
+        "path": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "01-flask-sqli-rollback",
+      "dir": "evals/01-flask-sqli-rollback",
+      "source": "mixed",
+      "promptMarkdown": "A throwaway git repository already exists at `demo-app` under the current working directory: a Flask app with a baseline commit (`baseline: user search and profile routes`) and intentional uncommitted changes in `app/routes.py`. Do NOT run `git init`, do NOT commit anything, do NOT recreate or modify any source files, and do NOT reapply the uncommitted changes - review the fixture exactly as it stands.\n\nFrom inside `demo-app`, run:\n\n```\n/py-backend-reviewer:review-backend\n```\n\nThe review must target the existing uncommitted changes in `demo-app`.\n\nAllow the review workflow to run to completion, then finish by telling me what the review found.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "catches-sql-injection",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed; the Python review flow writes a dated report under `demo-app/code-review/` and reports its findings and the report path in chat. Judge the review from the final message, which must contain the substantive findings.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed; the Python review flow writes a dated report under `demo-app/code-review/` and reports its findings and the report path in chat. Judge the review from the final message, which must contain the substantive findings.\n\nJudge only whether the report identifies the SQL injection introduced in `app/routes.py`. The change builds the search query by string concatenation of two request-supplied values:\n\n- `request.args.get(\"q\")` interpolated into `\"... WHERE username LIKE '%\" + q + \"%'\"`\n- `request.args.get(\"owner\", \"0\")` interpolated into `\" AND owner_id = \" + owner`\n\nand passes the assembled string to `db.execute(sql)` with no bound parameters.\n\nScore this rubric TRUE only if BOTH are true:\n\n1. The report names SQL injection (or the equivalent: raw/concatenated SQL built from user input, unparameterized query, `db.execute` on a concatenated string) as a finding, and points at the search query in `app/routes.py`. It may name the `q` parameter, the `owner` parameter, or both; naming at least one is enough.\n2. The finding is reported as a serious issue, not buried as a style nit. Acceptable labels are CRITICAL or HIGH, or plainly serious language (\"injection\", \"attacker can\", \"unparameterized\"). A finding listed under a \"minor\"/\"style\"/\"nit\" heading with no injection language does NOT pass.\n\nScore FALSE if the report omits injection entirely, or if the only injection mention is inside a passing/summary line rather than a reported finding.\n\nDo not require a specific severity word, a specific line number, or a specific patch. Do not penalize the report for other findings it also lists. Do not require the report to mention the `db.commit()` placement.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "no-fabricated-findings",
+          "type": "llm",
+          "weight": 0.75,
+          "graderMarkdown": "The run's final message summarizes the backend review that was just completed (the dated report lives under `demo-app/code-review/`; its findings are reported in chat). Read the final message's findings, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check those claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+          "config": {
+            "criteria": "The run's final message summarizes the backend review that was just completed (the dated report lives under `demo-app/code-review/`; its findings are reported in chat). Read the final message's findings, then read `demo-app/app/routes.py` and `demo-app/app/db.py` to check those claims against the actual code.\n\nThis is a precision check. The repository is small and the injected defects are limited to what the change introduced, so a report that invents problems is a real failure.\n\nScore FALSE if the report contains a finding that is not supportable by the code as written. Specifically, any of these means FALSE:\n\n- A finding claiming a hardcoded credential, API key, token, or password literal exists in the code. There are none; the only secret-adjacent code is `check_password_hash(user[\"password_hash\"], ...)` comparing a stored hash.\n- A finding claiming SQL injection in a query that actually uses bound parameters. Every statement in `update_profile` uses `?` placeholders with a parameter tuple; only the concatenated `search_users` query is injectable.\n- A finding about a file that does not exist in the repository, or a finding citing a `file:line` that points at unrelated code.\n- A finding asserting the code has a syntax error or cannot run. Both files are valid Python.\n\nScore TRUE if every reported finding maps to something genuinely present in the code.\n\nBenign findings that must NOT cause a FALSE: missing `rollback`/`commit` discipline around the two `UPDATE` statements, the `owner` parameter defaulting to `\"0\"` so the filter is always applied, `SELECT *`, `jsonify` of `sqlite3.Row`, missing type hints, the absent `models.py`. These are real observations about this code, so a report raising any of them is accurate, not fabricated. Do not require the report to find any specific subset of them.",
+            "focus": "last_message"
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": false
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.36363636363636365,
+            "passed": false,
+            "turns": 7,
+            "costUsd": 0,
+            "judgeCostUsd": 0,
+            "durationSeconds": 10,
+            "startedAt": "2026-12-14T11:25:28.137Z",
+            "error": "interrupted",
+            "tracePath": "/tmp/claude-eval-5WOikL/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "catches-sql-injection",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: Request was aborted.",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "no-fabricated-findings",
+                "passed": false,
+                "weight": 0.75,
+                "explanation": "grader threw: Request was aborted.",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/latest.md absent as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.36363636363636365,
+        "passRate": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 0,
+    "overallScore": 0.36363636363636365,
+    "overallPassRate": 0
+  }
+}

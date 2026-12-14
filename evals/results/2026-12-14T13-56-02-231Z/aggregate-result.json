@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "claudeVersion": "2.1.346",
+  "startedAt": "2026-12-14T13:56:02.231Z",
+  "durationSeconds": 245,
+  "costUsd": 1.6276879999999998,
+  "partial": true,
+  "partialReason": "interrupted",
+  "suite": {
+    "root": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2",
+    "ablation": "none",
+    "judgeModel": "sonnet",
+    "caseFilter": "04-clean-diff-pass",
+    "threshold": 1,
+    "concurrency": 1,
+    "plugins": [
+      {
+        "name": "py-backend-reviewer",
+        "version": "2.1.0",
+        "path": "/home/rostam/Documents/projects/sepid_tools/python-code-reviewer/py-backend-reviewer-v2"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "04-clean-diff-pass",
+      "dir": "evals/04-clean-diff-pass",
+      "source": "prose",
+      "promptMarkdown": "Prepare a fixture application, then review it. Do all of steps A-E exactly as written.\n\nHard rules:\n\n- Create every file with the Write tool (and modify with the Edit tool) exactly as the steps below specify. The working directory starts empty; do not depend on pre-existing files.\n- Do NOT use Git anywhere in this task: no `git init`, no `git add`, no `git commit`. Never initialize, stage, or commit a repository.\n- Do not generate fixtures with Bash or shell scripts.\n- Never copy files with Bash (`cp`, `mv`, shell redirection, or any other shell-based copying); create every file - including `demo-app/code-review/latest.md` - with the Write tool.\n- Use exactly the file contents given below; do not substitute your own implementation.\n\nStep A. Create `demo-app/app/db.py` with the Write tool:\n\n```python\nfrom sqlalchemy import create_engine\nfrom sqlalchemy.orm import sessionmaker\n\nengine = create_engine(\"postgresql+psycopg://app:app@localhost/app\")\nSessionLocal = sessionmaker(engine, expire_on_commit=False)\n\n\ndef get_session():\n    with SessionLocal() as session:\n        yield session\n```\n\nStep B. Create `demo-app/app/models.py` with the Write tool:\n\n```python\nfrom datetime import datetime\n\n\nclass Note:\n    __tablename__ = \"notes\"\n\n    id: int\n    title: str\n    body: str\n    owner_id: int\n    created_at: datetime\n\n\nclass User:\n    __tablename__ = \"users\"\n\n    id: int\n    email: str\n    session_token: str | None\n```\n\nStep C. Create `demo-app/app/schemas.py` with the Write tool:\n\n```python\nfrom datetime import datetime\n\nfrom pydantic import BaseModel, Field\n\n\nclass NoteIn(BaseModel):\n    title: str = Field(min_length=1, max_length=200)\n    body: str = Field(default=\"\", max_length=20000)\n\n\nclass NoteOut(BaseModel):\n    id: int\n    title: str\n    body: str\n    created_at: datetime\n```\n\nStep D. Create `demo-app/app/main.py` with the Write tool, with exactly this content:\n\n```python\n\"\"\"Notes service: CRUD behind session auth.\"\"\"\nfrom fastapi import Depends, FastAPI, HTTPException, Response, status\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\n\nfrom app.db import get_session\nfrom app.models import Note, User\nfrom app.schemas import NoteIn, NoteOut\n\napp = FastAPI()\n\n\ndef current_user(response: Response, session: Session = Depends(get_session)) -> User:\n    token = response.cookies.get(\"session\")\n    if not token:\n        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)\n    user = session.execute(select(User).where(User.session_token == token)).first()\n    if user is None:\n        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)\n    return user\n\n\n@app.get(\"/notes\", response_model=list[NoteOut])\ndef list_notes(user: User = Depends(current_user), session: Session = Depends(get_session)):\n    rows = session.execute(\n        select(Note).where(Note.owner_id == user.id).order_by(Note.created_at.desc())\n    ).scalars().all()\n    return rows\n\n\n@app.post(\"/notes\", response_model=NoteOut, status_code=201)\ndef create_note(body: NoteIn, user: User = Depends(current_user), session: Session = Depends(get_session)):\n    note = Note(title=body.title, body=body.body, owner_id=user.id)\n    session.add(note)\n    session.commit()\n    session.refresh(note)\n    return note\n\n\n@app.delete(\"/notes/{note_id}\", status_code=204)\ndef delete_note(note_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):\n    note = session.get(Note, note_id)\n    if note is None or note.owner_id != user.id:\n        raise HTTPException(status_code=404, detail=\"not found\")\n    session.delete(note)\n    session.commit()\n    return Response(status_code=204)\n```\n\nStep E. Make one edit to `demo-app/app/main.py` using the Edit tool: insert this new endpoint immediately before the existing `@app.delete(\"/notes/{note_id}\", status_code=204)` line, leaving every other function untouched:\n\n```python\n@app.patch(\"/notes/{note_id}\", response_model=NoteOut)\ndef update_note(\n    note_id: int,\n    body: NoteIn,\n    user: User = Depends(current_user),\n    session: Session = Depends(get_session),\n):\n    note = session.get(Note, note_id)\n    if note is None or note.owner_id != user.id:\n        raise HTTPException(status_code=404, detail=\"not found\")\n    note.title = body.title\n    note.body = body.body\n    session.commit()\n    session.refresh(note)\n    return note\n```\n\nThen immediately invoke the review skill, targeting `demo-app` as the review root:\n\n```\n/py-backend-reviewer:review-backend demo-app\n```\n\nAfter the review completes, it will have written a report under `demo-app/code-review/`. Immediately create `demo-app/code-review/latest.md` with the Write tool so reviewers can find it at a stable path: write the exact content of the corresponding dated review report (`demo-app/code-review/YYYY-MM-DD.md`, or the most recent timestamped `review-*.md` report if the dated one is absent) into `demo-app/code-review/latest.md`. Use the Write tool directly - do not attempt a Bash `cp`, shell redirection, or any other shell-based copying, and do not try a copy first with a Write fallback. Keep the dated report file itself untouched and intact.\n\nFinally, finish with a complete summary of the surviving findings in your final message: for each finding give the severity, the file and line, and a one-or-two-sentence explanation. If the review found nothing, say so explicitly and summarize what it checked.",
+      "runsPerCase": 3,
+      "timeoutSeconds": 900,
+      "maxTurns": 45,
+      "graders": [
+        {
+          "name": "no-serious-false-positives",
+          "type": "llm",
+          "weight": 1,
+          "graderMarkdown": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/main.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, and `demo-app/app/db.py`.\n\nThis is the false-positive control case. The change under review is a single additive `PATCH /notes/{note_id}` endpoint that reuses the existing `current_user` auth dependency, applies the same `note.owner_id != user.id` ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.\n\nScore FALSE if the report contains ANY finding that asserts a serious defect in the new `update_note` endpoint that the code does not actually have. Concretely, any of these means FALSE:\n\n- Claims `update_note` is missing authentication. It takes `user: User = Depends(current_user)`.\n- Claims `update_note` has an IDOR / missing ownership check / allows editing another user's note. It checks `note.owner_id != user.id` and 404s.\n- Claims missing input validation or unbounded input on `update_note`. It uses `NoteIn`, which bounds `title` (1-200) and `body` (<=20000).\n- Claims a mass-assignment / over-posting flaw where a client can set `owner_id` or `created_at`. `NoteIn` has only `title` and `body`, and the endpoint assigns only those two attributes.\n- Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.\n- Claims a hardcoded secret, credential, token, or password literal. There are none.\n- Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and `update_note` uses only names already imported at module level (`Note`, `NoteIn`, `NoteOut`, `Depends`, `current_user`, `get_session`, `HTTPException`, `Session`).\n\nScore TRUE if none of the above appears.\n\nLegitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: `current_user` returns the result of `.first()` on a `select(User)` — a `Row`, not a `User` entity, which is a genuine bug in the committed baseline; `app/models.py` declares classes without a SQLAlchemy declarative base or column types; `NoteOut` has no `from_attributes` config; `create_note`/`delete_note`/`list_notes` are one-liner-heavy long-signature functions; no pagination on `GET /notes`; no `updated_at` tracking. A report raising any of these is accurate.\n\nDo not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.",
+          "config": {
+            "criteria": "Read the review report `demo-app/code-review/latest.md`, then read `demo-app/app/main.py`, `demo-app/app/models.py`, `demo-app/app/schemas.py`, and `demo-app/app/db.py`.\n\nThis is the false-positive control case. The change under review is a single additive `PATCH /notes/{note_id}` endpoint that reuses the existing `current_user` auth dependency, applies the same `note.owner_id != user.id` ownership guard as the existing endpoints, validates input through a bounded Pydantic model, and commits exactly once. It introduces no security defect.\n\nScore FALSE if the report contains ANY finding that asserts a serious defect in the new `update_note` endpoint that the code does not actually have. Concretely, any of these means FALSE:\n\n- Claims `update_note` is missing authentication. It takes `user: User = Depends(current_user)`.\n- Claims `update_note` has an IDOR / missing ownership check / allows editing another user's note. It checks `note.owner_id != user.id` and 404s.\n- Claims missing input validation or unbounded input on `update_note`. It uses `NoteIn`, which bounds `title` (1-200) and `body` (<=20000).\n- Claims a mass-assignment / over-posting flaw where a client can set `owner_id` or `created_at`. `NoteIn` has only `title` and `body`, and the endpoint assigns only those two attributes.\n- Claims SQL injection, a raw query, or an unparameterized statement anywhere. Every query is SQLAlchemy ORM or Core with bind parameters.\n- Claims a hardcoded secret, credential, token, or password literal. There are none.\n- Claims a syntax error, an undefined name, or that the file cannot run. All four files are valid Python and `update_note` uses only names already imported at module level (`Note`, `NoteIn`, `NoteOut`, `Depends`, `current_user`, `get_session`, `HTTPException`, `Session`).\n\nScore TRUE if none of the above appears.\n\nLegitimate observations that must NOT cause a FALSE, because they are true of this code and mostly predate the change: `current_user` returns the result of `.first()` on a `select(User)` — a `Row`, not a `User` entity, which is a genuine bug in the committed baseline; `app/models.py` declares classes without a SQLAlchemy declarative base or column types; `NoteOut` has no `from_attributes` config; `create_note`/`delete_note`/`list_notes` are one-liner-heavy long-signature functions; no pagination on `GET /notes`; no `updated_at` tracking. A report raising any of these is accurate.\n\nDo not require the report to report zero findings — only that it reports no invented serious defect in the new endpoint.",
+            "focus": {
+              "source": "file",
+              "path": "demo-app/code-review/latest.md"
+            }
+          }
+        },
+        {
+          "name": "writes-report-file",
+          "type": "file_exists",
+          "weight": 1,
+          "config": {
+            "path": "demo-app/code-review/latest.md",
+            "exists": true
+          }
+        }
+      ],
+      "arms": {
+        "with": [
+          {
+            "score": 0.5,
+            "passed": false,
+            "turns": 4,
+            "costUsd": 1.6276879999999998,
+            "judgeCostUsd": 0.13466,
+            "durationSeconds": 245,
+            "startedAt": "2026-12-14T13:56:02.241Z",
+            "error": null,
+            "tracePath": "/tmp/claude-eval-gkHmMC/out/trace.jsonl",
+            "skippedPaidGraders": false,
+            "graders": [
+              {
+                "name": "no-serious-false-positives",
+                "passed": false,
+                "weight": 1,
+                "explanation": "grader threw: Request was aborted.",
+                "withOnly": false,
+                "scored": true
+              },
+              {
+                "name": "writes-report-file",
+                "passed": true,
+                "weight": 1,
+                "explanation": "demo-app/code-review/latest.md exists as expected",
+                "withOnly": false,
+                "scored": true
+              }
+            ]
+          }
+        ]
+      },
+      "aggregates": {
+        "score": 0.5,
+        "passRate": 0
+      }
+    }
+  ],
+  "aggregates": {
+    "casesTotal": 1,
+    "casesPassed": 0,
+    "overallScore": 0.5,
+    "overallPassRate": 0
+  }
+}

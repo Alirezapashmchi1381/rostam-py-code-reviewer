@@ -91,6 +91,14 @@ if [[ "$MODE" == "full" ]]; then
   has_flag --ablation  || PASSTHROUGH+=(--ablation with-without)
 fi
 
+# Custom single-case runs (e.g. `--case 03-fastapi-leak-nplus1 --runs 1`) need
+# the case's scaffold_script too: without --scaffold the eval runs against an
+# unstaged workspace and fixture-based cases see no fixture. Cases without a
+# scaffold_script are unaffected.
+if [[ "$MODE" == "custom" ]]; then
+  has_flag --scaffold  || PASSTHROUGH+=(--scaffold)
+fi
+
 # Shared invariants: judge isolation, tool grants, trust, no publishing.
 has_flag --judge-model || PASSTHROUGH+=(--judge-model "$JUDGE_MODEL")
 has_flag --allow-tools || PASSTHROUGH+=(--allow-tools Skill Bash Read Write Edit Task Grep Glob)

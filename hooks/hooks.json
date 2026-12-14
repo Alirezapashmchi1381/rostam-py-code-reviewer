@@ -1,5 +1,5 @@
 {
-  "description": "Commit gate (fingerprint-based) and per-edit Ruff feedback for py-backend-reviewer",
+  "description": "Commit gate (fingerprint-based), per-edit Ruff feedback, and dated-report Stop gate for py-backend-reviewer",
   "hooks": {
     "PreToolUse": [
       {
@@ -14,6 +14,17 @@
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           { "type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/ruff_post.py\"", "timeout": 30 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c 'import json,os,sys,datetime\ntry:\n d=json.load(sys.stdin)\nexcept Exception:\n sys.exit(0)\nif d.get(\"stop_hook_active\"):\n sys.exit(0)\ncwd=d.get(\"cwd\") or os.getcwd()\nif not isinstance(cwd,str) or not os.path.isdir(cwd):\n sys.exit(0)\ntry:\n g=os.path.join(os.path.realpath(cwd),\".git\")\n if os.path.isdir(g):\n  gd=g\n elif os.path.isfile(g):\n  gd=[l.split(\":\",1)[1].strip() for l in open(g) if l.strip().lower().startswith(\"gitdir:\")]\n  gd=gd[0] if gd else \"\"\n  if not gd:\n   sys.exit(0)\n else:\n  sys.exit(0)\n if not os.path.isabs(gd):\n  gd=os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(g)),gd))\nexcept Exception:\n sys.exit(0)\nm=os.path.join(gd,\"py-review-report-pending\")\nif not os.path.isfile(m):\n sys.exit(0)\nr=os.path.join(cwd,\"code-review\",datetime.date.today().isoformat()+\".md\")\ntry:\n if os.path.isfile(r) and os.path.getsize(r)>0:\n  sys.exit(0)\nexcept Exception:\n pass\nprint(json.dumps({\"decision\":\"block\",\"reason\":\"py-backend-reviewer Stop hook: this session has a Python-scoped review in progress (marker .git/py-review-report-pending) but the dated report \"+r+\" is missing or empty. Write the review report to that exact path (create code-review/ if needed), confirm it is non-empty, then delete the marker file \"+m+\" before finishing. Do not run another review and do not create any other file under code-review/.\"}))\nsys.exit(0)'",
+            "timeout": 10
+          }
         ]
       }
     ]
